@@ -23,6 +23,7 @@ function settingsHub() {
       sec('myschool', '🕌', db.me.solo ? 'بيانات الحلقة' : 'بيانات المدرسة', 'الاسم والشعار'),
       !db.me.solo && sec('teacher', '👨‍🏫', 'المعلمون', cnt('teacher') + ' معلم ورواياتهم'),
       sec('parent', '👪', 'أولياء الأمور', cnt('parent') + ' حساب'),
+      setTile('nav', 'attendance', '✅', 'التحضير', 'حضور وغياب الطلاب'), setTile('nav', 'attreports', '🗂', 'كشوف الحلقة', 'حضور وتسميع للطباعة'),
       !db.me.solo && sec('requests', '📨', 'طلبات التسجيل', 'مراجعة وموافقة', db.requests.length),
       setTile('chat-cfg', '', '💬', 'صلاحيات المراسلة', 'من يراسل من')]);
   }

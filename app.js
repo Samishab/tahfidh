@@ -211,7 +211,7 @@ const NAV_KEYS = ['form', 'fixed', 'view', 'sid', 'thread', 'mt', 'ro', 'mo', 's
 function saveNav() {
   try { if (!db.me || ['verify', 'signup', 'feedback'].includes(st.view)) return; const o = { uid: db.me.id }; NAV_KEYS.forEach(k => { o[k] = st[k]; }); sessionStorage.setItem('tahfidh_nav', JSON.stringify(o)); } catch { }
 }
-const NAV_VIEWS = ['about', 'home', 'add', 'students', 'student', 'stats', 'search', 'settings', 'report', 'monthly', 'cert', 'statement', 'messages', 'manage', 'account'];
+const NAV_VIEWS = ['about', 'home', 'add', 'students', 'student', 'stats', 'search', 'settings', 'report', 'monthly', 'cert', 'statement', 'messages', 'manage', 'account', 'attendance', 'attreports'];
 function restoreNav() {
   try {
     const o = JSON.parse(sessionStorage.getItem('tahfidh_nav') || 'null'); if (!o || o.uid !== db.me.id || !NAV_VIEWS.includes(o.view)) return;
@@ -372,6 +372,7 @@ const TITLES = {
   add: () => ['تسجيل تسميع', 'حفظ جديد أو مراجعة'], students: () => ['الطلاب', ''], student: () => ['ملف الطالب', ''],
   ijaza: () => ['الإجازة', 'قابلة للطباعة PDF'], ijtpls: () => ['نماذج الإجازة', 'النصوص والأسانيد'], ijtpl: () => ['تعديل نموذج الإجازة', 'نصوص وأسانيد وشكل'],
   stats: () => ['الإحصائيات', 'أسبوعية وشهرية'], report: () => ['التقرير الشهري', 'قابل للطباعة PDF'], settings: () => ['الإعدادات', 'القراءات'], monthly: () => ['الكشف الشهري', 'إحصائيات الحلقة'], cert: () => ['الشهادة', 'قابلة للطباعة'], statement: () => ['كشف التسميع', 'للفترة المختارة'], messages: () => ['الرسائل', 'ملاحظات واستفسارات'],
+  attendance: () => ['التحضير', 'حضور وغياب الطلاب'], attreports: () => ['كشوف الحلقة', 'حضور وتسميع'],
   about: () => ['عن المنصة', ''], manage: () => ['الإعدادات', 'لوحة التحكم والحسابات'], account: () => ['الإعدادات', ''], search: () => ['البحث', 'في حدود صلاحياتك']
 };
 function tabsHtml() {
@@ -379,7 +380,7 @@ function tabsHtml() {
   const on = (...k) => k.includes(v) ? 'on' : '';
   const t = (k, ic, l, key, badge) => `<button class="${on(...key)}" data-act="nav" data-id="${k}"><span>${ic}${badge ? `<em class="bdg">${badge}</em>` : ''}</span>${l}</button>`;
   if (staff()) return `
-    ${t('home', '🏠', 'الرئيسية', ['home', 'monthly', 'stats'])}${t('students', '👥', 'الطلاب', ['students', 'student', 'report', 'cert', 'statement'])}
+    ${t('home', '🏠', 'الرئيسية', ['home', 'monthly', 'stats', 'attendance', 'attreports'])}${t('students', '👥', 'الطلاب', ['students', 'student', 'report', 'cert', 'statement'])}
     <button class="fab" data-act="nav" data-id="add"><span>＋</span>تسميع</button>
     ${t('messages', '💬', 'الرسائل', ['messages'], n)}${t(isMgr() ? 'manage' : 'account', '⚙️', 'الإعدادات', ['manage', 'account', 'settings'], isMgr() ? db.requests.length : 0)}`;
   return `${t('home', '🏠', role() === 'parent' ? 'أبنائي' : 'متابعتي', ['home', 'student', 'report', 'cert', 'statement'])}${t('stats', '📊', 'إحصائيات', ['stats'])}
@@ -439,7 +440,7 @@ function viewHome() {
     <div class="stat blue"><b>${wk.r}</b><span>آيات مراجعة الأسبوع</span></div>
     <div class="stat"><b>${num(inRange(a, b).reduce((x, r) => x + rPages(r), 0))}</b><span>صفحات الأسبوع</span></div>
   </div>
-  <div class="row" style="margin-bottom:14px"><button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button><button class="btn ghost" data-act="open-monthly">📑 الكشف الشهري</button></div>
+  <div class="row" style="margin-bottom:14px"><button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button>${db.students.length > 1 ? '<button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn ghost" data-act="nav" data-id="attreports">🗂 كشوف الحلقة</button>' : ''}<button class="btn ghost" data-act="open-monthly">📑 الكشف الشهري</button></div>
   ${new Date().getDate() <= 7 ? `<div class="card" data-act="open-monthly" style="cursor:pointer;border:1.5px solid var(--gold)"><h3>📑 كشف شهر ${monthRange(-1).label} جاهز <span class="more">عرض ›</span></h3></div>` : ''}
   ${un ? `<div class="card" data-act="nav" data-id="messages" style="cursor:pointer"><h3>💬 لديك ${un} رسالة جديدة <span class="more">عرض ›</span></h3></div>` : ''}
   ${!db.students.length ? `<div class="card">${empty('👥', isMgr() ? 'ابدأ بإنشاء مدرسة ومعلم وطلاب من الإعدادات' : 'لم يُسند إليك طلاب بعد، تواصل مع المدير')}${isMgr() ? '<button class="btn block" data-act="nav" data-id="manage">⚙️ الذهاب للإعدادات</button>' : ''}</div>` : `
@@ -976,8 +977,8 @@ function render() {
   if (!st.ready) { $('#app').innerHTML = `<div class="auth"><div class="brand">${logoImg()}<h1>${esc(platformBrand().name)}</h1><p>جارٍ التحميل...</p></div></div>`; return; }
   if (st.view === 'verify') return renderVerify();
   if (!db.me) { if (st.view === 'about') return renderAbout(); if (st.view === 'feedback') return renderFeedback(); if (st.view === 'signup') { renderSignup(); suToggle((($('#su_role') || {}).value) || 'solo'); return; } return renderLogin(); }
-  const views = { about: viewAbout, home: viewHome, add: viewAdd, students: viewStudents, student: viewStudent, stats: viewStats, search: viewSearch, settings: viewSettings, report: viewReport, monthly: viewMonthly, cert: viewCert, ijaza: viewIjaza, ijtpls: viewIjTpls, ijtpl: viewIjTpl, statement: viewStatement, messages: viewMessages, manage: viewSettingsHub, account: viewSettingsHub };
-  if (!staff() && ['add', 'students', 'manage', 'monthly', 'settings', 'ijtpls', 'ijtpl'].includes(st.view)) st.view = 'home';
+  const views = { about: viewAbout, home: viewHome, add: viewAdd, students: viewStudents, student: viewStudent, attendance: viewAttendance, attreports: viewAttReports, stats: viewStats, search: viewSearch, settings: viewSettings, report: viewReport, monthly: viewMonthly, cert: viewCert, ijaza: viewIjaza, ijtpls: viewIjTpls, ijtpl: viewIjTpl, statement: viewStatement, messages: viewMessages, manage: viewSettingsHub, account: viewSettingsHub };
+  if (!staff() && ['attendance', 'attreports', 'add', 'students', 'manage', 'monthly', 'settings', 'ijtpls', 'ijtpl'].includes(st.view)) st.view = 'home';
   if (!isMgr() && st.view === 'manage') st.view = 'account';
   shell(views[st.view]());
   saveNav();
@@ -1040,6 +1041,7 @@ const acts = {
     document.title = v === 'statement' ? `كشف التسميع - ${(student(st.sid) || {}).name}` : v === 'monthly' ? `الكشف الشهري - ${monthRange(st.mo).label}` : v === 'cert' ? `شهادة ${(db.certs.find(c => c.id === st.cid) || {}).student || ''}` : `تقرير ${student(st.sid).name} - ${monthRange(st.ro).label}`;
     if (v === 'statement') { sty.textContent = '@page{size:A4;margin:10mm 0 16mm;@bottom-center{content:"صفحة " counter(page) " من " counter(pages);font:11px Tahoma,sans-serif;color:#6b7d75}}.rpt.flow{min-height:0!important}'; document.head.appendChild(sty); }
     if (v === 'ijaza') { sty.textContent = document.querySelector('.ijl') ? '@page{size:A4 landscape;margin:0}' : '@page{size:A4;margin:0}'; document.head.appendChild(sty); }
+    if (v === 'attreports') { sty.textContent = '@page{size:A4 landscape;margin:7mm}'; document.head.appendChild(sty); document.title = 'كشف الحلقة'; }
     if (v === 'cert') { sty.textContent = '@page{size:A4 landscape;margin:0}'; document.head.appendChild(sty); }
     window.print(); setTimeout(() => { document.title = t; sty.remove(); }, 800);
   },

@@ -21,7 +21,7 @@ function archive(string $kind, int $refId, string $label, int $schoolId, array $
     q('INSERT INTO deleted_items (kind,ref_id,label,school_id,payload,deleted_by,deleted_by_name,deleted_by_role,ip) VALUES (?,?,?,?,?,?,?,?,?)',
         [$kind, $refId, mb_substr($label, 0, 250), $schoolId ?: null, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), $uid, ($me['name'] ?? '') . ' (' . ($me['username'] ?? '') . ')', $me['role'] ?? '', ip()]);
 }
-const RESTORE_ORDER = ['schools', 'users', 'students', 'enrollments', 'student_teacher', 'parent_student', 'records', 'certificates', 'messages', 'message_reads', 'ijaza_tpl', 'ijazat'];
+const RESTORE_ORDER = ['schools', 'users', 'students', 'enrollments', 'student_teacher', 'parent_student', 'attendance', 'records', 'certificates', 'messages', 'message_reads', 'ijaza_tpl', 'ijazat'];
 /* ---------- أدوات ---------- */
 function out($d, int $c = 200): never { http_response_code($c); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; }
 function fail(string $m, int $c = 400): never { out(['error' => $m], $c); }
@@ -136,6 +136,14 @@ function isHafiz(array $s): bool {
     $juz = [[1,1],[2,142],[2,253],[3,93],[4,24],[4,148],[5,82],[6,111],[7,88],[8,41],[9,93],[11,6],[12,53],[15,1],[17,1],[18,75],[21,1],[23,1],[25,21],[27,56],[29,46],[33,31],[36,28],[39,32],[41,47],[46,1],[51,31],[58,1],[67,1],[78,1]];
     foreach ($p['juz'] ?? [] as $j) { $from = $abs($juz[$j - 1][0], $juz[$j - 1][1]); $mark($from, $j < 30 ? $abs($juz[$j][0], $juz[$j][1]) - 1 : $before[114]); }
     return count($m) >= $before[114];
+}
+function ensureAtt(): void {
+    q("CREATE TABLE IF NOT EXISTS attendance (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, student_id INT UNSIGNED NOT NULL, school_id INT UNSIGNED NULL, att_date DATE NOT NULL, session VARCHAR(40) NOT NULL DEFAULT '', status ENUM('present','absent','late') NOT NULL DEFAULT 'present', arrive CHAR(5) NULL, leave_t CHAR(5) NULL, lesson TINYINT(1) NULL, review TINYINT(1) NULL, disc TINYINT(1) NULL, score DECIMAL(4,1) NULL, note VARCHAR(200) NOT NULL DEFAULT '', created_by INT UNSIGNED NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uq_att (student_id, att_date, session), KEY d (att_date)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+function attOut(array $r): array {
+    return ['studentId' => (int)$r['student_id'], 'date' => $r['att_date'], 'session' => $r['session'], 'status' => $r['status'], 'arrive' => $r['arrive'] ?? '', 'leave' => $r['leave_t'] ?? '',
+        'lesson' => $r['lesson'] === null ? null : (int)$r['lesson'], 'review' => $r['review'] === null ? null : (int)$r['review'], 'disc' => $r['disc'] === null ? null : (int)$r['disc'],
+        'score' => $r['score'] === null ? null : (float)$r['score'], 'note' => $r['note']];
 }
 function ensureExt(): void {
     q("CREATE TABLE IF NOT EXISTS ext_ijazat (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, student_id INT UNSIGNED NOT NULL, title VARCHAR(200) NOT NULL, riwayat VARCHAR(400) NOT NULL DEFAULT '', from_who VARCHAR(200) NOT NULL, place VARCHAR(160) NOT NULL DEFAULT '', issued_at DATE NULL, file_name VARCHAR(160) NULL, file_mime VARCHAR(60) NULL, file_data MEDIUMBLOB NULL, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, deleted_at DATETIME NULL, deleted_by INT UNSIGNED NULL, KEY k (student_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -641,6 +649,44 @@ try {
         audit('ext_ijaza_delete', 'student:' . $sid, 'ext:' . $id);
         out(['ok' => true]);
     }
+    case 'att_get': {      // سجلات التحضير لنطاق تاريخ (حتى 100 يوم) لطلاب الحساب
+        $u = need('admin', 'school_admin', 'teacher', 'parent', 'student'); ensureAtt();
+        $f = validDate($_GET['from'] ?? null); $t = validDate($_GET['to'] ?? null);
+        if (!$f || !$t || $t < $f || (strtotime($t) - strtotime($f)) > 100 * 86400) fail('نطاق التاريخ غير صحيح');
+        [$w, $p2] = scope($u, 'student_id');
+        out(['rows' => array_map('attOut', q("SELECT * FROM attendance WHERE att_date BETWEEN ? AND ? AND $w ORDER BY att_date, session, student_id", [$f, $t, ...$p2])->fetchAll())]);
+    }
+    case 'att_save': {     // حفظ تحضير يوم/حصة لعدة طلاب
+        $u = need('admin', 'school_admin', 'teacher'); ensureAtt(); $b = body();
+        $date = validDate($b['date'] ?? null); if (!$date || $date > date('Y-m-d')) fail('التاريخ غير صحيح');
+        $ses = mb_substr(trim((string)($b['session'] ?? '')), 0, 40);
+        $rows = is_array($b['rows'] ?? null) ? $b['rows'] : []; if (!$rows || count($rows) > 500) fail('لا توجد بيانات');
+        $tm = fn($v) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)$v) ? (string)$v : null;
+        $fl = fn($v) => $v === null || $v === '' ? null : (!empty($v) ? 1 : 0);
+        db()->beginTransaction();
+        try {
+            foreach ($rows as $r) {
+                $sid = (int)($r['studentId'] ?? 0); $s = q('SELECT school_id FROM students WHERE id=?', [$sid])->fetch();
+                if (!$s || !canSee($u, $sid)) fail('طالب غير صحيح', 403);
+                $st = in_array($r['status'] ?? '', ['present', 'absent', 'late'], true) ? $r['status'] : 'present';
+                $away = $st === 'absent'; $sc = isset($r['score']) && $r['score'] !== '' ? max(0, min(100, round((float)$r['score'], 1))) : null;
+                q('INSERT INTO attendance (student_id,school_id,att_date,session,status,arrive,leave_t,lesson,review,disc,score,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                   ON DUPLICATE KEY UPDATE status=VALUES(status), arrive=VALUES(arrive), leave_t=VALUES(leave_t), lesson=VALUES(lesson), review=VALUES(review), disc=VALUES(disc), score=VALUES(score), note=VALUES(note), created_by=VALUES(created_by)',
+                    [$sid, $s['school_id'], $date, $ses, $st, $away ? null : $tm($r['arrive'] ?? ''), $away ? null : $tm($r['leave'] ?? ''), $away ? null : $fl($r['lesson'] ?? null), $away ? null : $fl($r['review'] ?? null), $away ? null : $fl($r['disc'] ?? null), $sc, mb_substr(trim((string)($r['note'] ?? '')), 0, 200), $u['id']]);
+            }
+            db()->commit();
+        } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+        audit('att_save', $date . ($ses !== '' ? ' ' . $ses : '') . ' / ' . count($rows), 'attendance');
+        out(['ok' => true, 'n' => count($rows)]);
+    }
+    case 'att_delete': {   // حذف تحضير يوم/حصة (يُحفظ في المحذوفات)
+        $u = need('admin', 'school_admin', 'teacher'); ensureAtt(); $b = body();
+        $date = validDate($b['date'] ?? null); $ses = mb_substr(trim((string)($b['session'] ?? '')), 0, 40); if (!$date) fail('التاريخ غير صحيح');
+        [$w, $p2] = scope($u, 'student_id');
+        archive('attendance', 0, 'تحضير ' . $date . ($ses !== '' ? ' - ' . $ses : ''), (int)$u['school_id'], ['attendance' => ["att_date=? AND session=? AND $w", [$date, $ses, ...$p2]]]);
+        q("DELETE FROM attendance WHERE att_date=? AND session=? AND $w", [$date, $ses, ...$p2]);
+        out(['ok' => true]);
+    }
     case 'trash_list': {
         need('admin');
         $rows = q('SELECT id,kind,ref_id,label,school_id,deleted_by_name,deleted_by_role,ip,deleted_at,restored_at,payload FROM deleted_items ORDER BY id DESC LIMIT 200')->fetchAll();
@@ -874,10 +920,10 @@ try {
         $s = q('SELECT user_id,school_id FROM students WHERE id=?', [$id])->fetch();
         if (!$s) fail('الطالب غير موجود', 404);
         if (!mgrOwns($me, $s['school_id'])) fail('غير مصرح', 403);
-        $sp = ['students' => ['id=?', [$id]]]; foreach (['enrollments', 'student_teacher', 'parent_student', 'records', 'certificates', 'messages', 'message_reads'] as $t) $sp[$t] = ['student_id=?', [$id]];
+        ensureAtt(); $sp = ['students' => ['id=?', [$id]]]; foreach (['enrollments', 'student_teacher', 'parent_student', 'attendance', 'records', 'certificates', 'messages', 'message_reads'] as $t) $sp[$t] = ['student_id=?', [$id]];
         if ($s['user_id']) $sp = ['users' => ['id=?', [(int)$s['user_id']]]] + $sp;
         archive('student', $id, 'طالب: ' . (string)q('SELECT name FROM students WHERE id=?', [$id])->fetchColumn(), (int)$s['school_id'], $sp);
-        foreach (['records', 'messages', 'message_reads', 'parent_student', 'certificates', 'enrollments', 'student_teacher'] as $t) q("DELETE FROM $t WHERE student_id=?", [$id]);
+        foreach (['attendance', 'records', 'messages', 'message_reads', 'parent_student', 'certificates', 'enrollments', 'student_teacher'] as $t) q("DELETE FROM $t WHERE student_id=?", [$id]);
         if ($s['user_id']) q('DELETE FROM users WHERE id=?', [$s['user_id']]);
         q('DELETE FROM students WHERE id=?', [$id]);
         audit('student_delete', '', 'student:' . $id);
