@@ -609,3 +609,5 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 @media (max-width:640px){.att-more input{width:92px}.att-st button{padding:5px 8px;font-size:12px}}
 .att-list{padding-bottom:70px}
 .adots{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}.adot{font-style:normal;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-size:12px;font-weight:800}.adot.p{background:var(--g3);color:var(--g1)}.adot.l{background:var(--gold2);color:#7a5c0e}.adot.a{background:#fde8e6;color:#c4352b}
+.tabbar .dkonly{display:none}
+@media (min-width:960px){.tabbar .dkonly{display:flex}}
