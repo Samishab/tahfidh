@@ -78,7 +78,7 @@ function attReportBar(r, ws, we) {
       <div><label class="f">الحصة</label><input data-atr="ses" list="attses2" value="${esc(r.ses)}" placeholder="الكل"><datalist id="attses2">${ses.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div></div>`
       : `<div class="nav-period"><button data-act="atr-wk" data-id="-1">›</button><div>${fmtS(ws)} – ${fmtS(we)}<small>${r.wo === 0 ? 'هذا الأسبوع' : r.wo === -1 ? 'الأسبوع الماضي' : 'أسبوع سابق'}</small></div><button data-act="atr-wk" data-id="1" ${r.wo >= 0 ? 'disabled' : ''}>‹</button></div>`}
     ${attGroups().length ? `<div style="margin-top:8px"><select data-atr="g"><option value="">كل الحلقات</option>${attGroups().map(g => `<option ${r.g === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>` : ''}
-    <div class="row" style="margin-top:10px"><button class="btn gold" data-act="print">🖨 طباعة / PDF</button><button class="btn ghost auto" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn light auto" data-act="nav" data-id="home">رجوع</button></div>
+    <div class="row" style="margin-top:10px"><button class="btn gold" data-act="print">🖨 طباعة / PDF</button><button class="btn ghost auto" data-act="atr-csv">⬇ Excel</button><button class="btn ghost auto" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn light auto" data-act="nav" data-id="home">رجوع</button></div>
     <p class="hint" style="margin:8px 0 0">الورقة بحجم A4 أفقي. اختر «حفظ بتنسيق PDF» من نافذة الطباعة.</p></div>`;
 }
 const sheetHead = (name, title) => `<div class="as-head"><i></i><b>${esc(name)}</b><i></i></div><div class="as-title">${title}</div>`;
@@ -138,7 +138,7 @@ Object.assign(acts, {
     const a = st.att, rows = Object.values(a.rows).map(r => ({ ...r, score: r.score === '' ? null : r.score }));
     await api('att_save', { date: a.date, session: a.ses, rows });
     ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses).concat(rows.map(r => ({ ...r, date: a.date, session: a.ses, leave: r.leave })));
-    a.saved = true; a.loadedFor = null; toast('تم حفظ التحضير ✔'); render();
+    ATT.stu = {}; a.saved = true; a.loadedFor = null; toast('تم حفظ التحضير ✔'); render();
   },
   'att-del': async () => { const a = st.att; if (!confirm('حذف تحضير هذا اليوم؟ يبقى محفوظاً في المحذوفات.')) return; await api('att_delete', { date: a.date, session: a.ses }); ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses); a.loadedFor = null; a.ready = false; toast('تم الحذف'); render(); },
   'atr-tab': id => { st.atr.tab = id; render(); },
@@ -151,3 +151,33 @@ document.addEventListener('change', e => {
   if (d.ar && st.att && st.att.rows[+d.sid]) st.att.rows[+d.sid][d.ar] = t.value;
 });
 document.addEventListener('input', e => { const d = e.target.dataset || {}; if (d.ar && st.att && st.att.rows && st.att.rows[+d.sid]) st.att.rows[+d.sid][d.ar] = e.target.value; });
+
+/* ---------- تصدير Excel للكشف المعروض ---------- */
+Object.assign(acts, {
+  'atr-csv': () => {
+    const t = document.querySelector('#rpt .as-t'); if (!t) return toast('لا يوجد كشف معروض');
+    const cell = c => c.textContent.trim().replace('✅', 'حاضر').replace('❌', 'غائب').replace('⏰', 'متأخر').replace(/\s+/g, ' ');
+    const rows = [...t.rows].map(r => [...r.cells].map(cell));
+    const r = st.atr, name = ({ week: 'الحضور-الأسبوعي', day: 'الإنجاز-اليومي-' + r.date, rec: 'التسميع-الأسبوعي' })[r.tab];
+    downloadCsv(name, rows);
+  },
+});
+
+/* ---------- بطاقة الحضور في صفحة الطالب (للمعلم وولي الأمر والطالب) ---------- */
+function attCard(s) {
+  const from = ymd(addDays(new Date(), -29)), to = today(), k = 's' + s.id;
+  ATT.stu = ATT.stu || {};
+  if (!ATT.stu[k]) {
+    if (!ATT.stu['l' + k]) { ATT.stu['l' + k] = 1; api('att_get', null, `&from=${from}&to=${to}`).then(r => { ATT.stu[k] = r.rows.filter(x => x.studentId === s.id); if (st.view === 'student' && st.sid === s.id) render(); }).catch(() => { ATT.stu[k] = []; }); }
+    return '';
+  }
+  const rows = ATT.stu[k]; if (!rows.length) return '';
+  const days = {}; rows.forEach(x => { (days[x.date] = days[x.date] || []).push(x); });
+  const ds = Object.keys(days).sort(), cnt = f => ds.filter(d => f(days[d])).length;
+  const pr = cnt(r => r.some(x => x.status !== 'absent')), lt = cnt(r => r.some(x => x.status === 'late') && r.every(x => x.status !== 'absent')), ab = cnt(r => r.every(x => x.status === 'absent'));
+  const pct = ds.length ? Math.round(pr * 100 / ds.length) : 0, g = attGrade(pct);
+  const dot = d => { const r = days[d], a = r.every(x => x.status === 'absent'), l = !a && r.some(x => x.status === 'late'); return `<i class="adot ${a ? 'a' : l ? 'l' : 'p'}" title="${d}">${a ? '✕' : l ? '⏰' : '✓'}</i>`; };
+  return `<div class="card"><h3>📅 الحضور <span class="hint">آخر 30 يوماً</span></h3>
+    <div class="shd-st" style="grid-template-columns:repeat(4,1fr)"><div><b>${pr}</b><span>حضر</span></div><div><b>${ab}</b><span>غاب</span></div><div><b>${lt}</b><span>تأخر</span></div><div><b style="font-size:16px;color:#111;background:${g[1]};border-radius:8px;display:block;margin:0 4px">${pct}٪ ${g[0]}</b><span>النسبة</span></div></div>
+    <div class="adots">${ds.slice(-30).map(dot).join('')}</div></div>`;
+}

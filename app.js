@@ -675,6 +675,7 @@ function viewStudent() {
     <div class="card"><h3>📊 المتابعة</h3><div class="kv">${followRows(s, cur, prog, m).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div></div>
   </div>`}
   ${progCard(s)}
+  ${attCard(s)}
   <div class="card"><h3>🏆 الشهادات (${certs.length}) ${staff() ? `<button class="more" data-act="cert-new" data-id="${s.id}">＋ إصدار شهادة</button>` : ''}</h3>
     ${ready ? '<div class="info" style="margin-bottom:10px">🎉 أتمّ حفظ المصحف كاملاً — يمكنك إصدار شهادة الختم</div>' : ''}
     ${doneEnr.map(e => `<div class="info" style="margin-bottom:10px;text-align:start">🎉 أتمّ ${esc(e.label)} <button class="btn gold sm" style="margin-top:6px" data-act="cert-enr" data-id="${e.id}" data-sid="${s.id}">إصدار شهادة</button></div>`).join('')}
