@@ -124,5 +124,6 @@ function fitReport() {
   const bw = +r.dataset.w || 794, bh = r.classList.contains('flow') ? r.scrollHeight : (+r.dataset.h || 1123);
   const k = Math.min(1, w.clientWidth / bw);
   r.style.transform = `scale(${k})`; w.style.height = Math.round(bh * k) + 'px';
+  if (w._lw !== w.clientWidth) { w._lw = w.clientWidth; requestAnimationFrame(fitReport); }   // ظهور شريط التمرير بعد ضبط الارتفاع يغيّر العرض
 }
 addEventListener('resize', fitReport);
