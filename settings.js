@@ -76,13 +76,14 @@ function todayCard() {
   const t0 = parse(today());
   if (!ATT.todayLoaded) { ATT.todayLoaded = 1; attLoad(today(), today()).then(() => { if (st.view === 'home') render(); }).catch(() => { }); }
   const att = Object.fromEntries((ATT.data[today()] || []).map(x => [x.studentId, x]));
+  const dayV = s => attDay(s.id, today());
   const rows = db.students.map(s => {
     const last = db.records.filter(r => r.studentId === s.id).map(r => r.date).sort().pop() || '';
     return { s, last, days: last ? Math.round((t0 - parse(last)) / 864e5) : null };
   }).sort((a, b) => (a.days === 0) - (b.days === 0) || (b.days ?? 9999) - (a.days ?? 9999));
-  const done = rows.filter(r => r.days === 0).length, absN = Object.values(att).filter(x => x.status === 'absent').length;
-  return `<div class="card"><h3>🗓 طلاب اليوم <span class="hint">سمّع ${done} من ${rows.length}${absN ? ' • غائب ' + absN : ''}</span></h3><div class="tiles">${rows.slice(0, 60).map(({ s, days }) => `<div class="tile ${(days === null || days > 7) && !(att[s.id] && att[s.id].status === 'absent') ? 'late' : ''}" data-act="open-student" data-id="${s.id}">
-    <span>${att[s.id] && att[s.id].status === 'absent' ? '🚫' : days === 0 ? '✅' : days === null || days > 7 ? '⚠️' : '⏳'}</span><div><b>${esc(s.name)}</b><small>${att[s.id] ? (att[s.id].status === 'absent' ? 'غائب اليوم • ' : att[s.id].status === 'late' ? 'متأخر اليوم • ' : 'حاضر • ') : ''}${days === 0 ? 'سمّع اليوم' : days === null ? 'لم يُسمَّع له بعد' : days > 7 ? 'منقطع منذ ' + days + ' يوماً' : 'آخر تسميع قبل ' + days + ' يوم'}</small></div>
+  const done = rows.filter(r => r.days === 0).length, absN = db.students.filter(s => dayV(s) === 'absent').length;
+  return `<div class="card"><h3>🗓 طلاب اليوم <span class="hint">سمّع ${done} من ${rows.length}${absN ? ' • غائب ' + absN : ''}</span></h3><div class="tiles">${rows.slice(0, 60).map(({ s, days }) => `<div class="tile ${(days === null || days > 7) && dayV(s) !== 'absent' ? 'late' : ''}" data-act="open-student" data-id="${s.id}">
+    <span>${dayV(s) === 'absent' ? '🚫' : days === 0 ? '✅' : days === null || days > 7 ? '⚠️' : '⏳'}</span><div><b>${esc(s.name)}</b><small>${dayV(s) === 'absent' ? 'غائب اليوم • ' : dayV(s) === 'late' ? 'متأخر اليوم • ' : dayV(s) === 'present' ? 'حاضر • ' : ''}${days === 0 ? 'سمّع اليوم' : days === null ? 'لم يُسمَّع له بعد' : days > 7 ? 'منقطع منذ ' + days + ' يوماً' : 'آخر تسميع قبل ' + days + ' يوم'}</small></div>
     <button class="btn ${days === 0 ? 'light' : 'gold'} sm auto" data-act="quick" data-id="${s.id}" title="تسميع جديد">＋</button></div>`).join('')}</div></div>`;
 }
 

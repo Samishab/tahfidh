@@ -13,6 +13,13 @@ async function attLoad(from, to, force) {
   r.rows.forEach(x => (ATT.data[x.date] = ATT.data[x.date] || []).push(x));
   ATT.loaded[k] = true;
 }
+// حالة الطالب في يوم: اليوم الذي سمّع فيه (حفظ/مراجعة/قراءة) يُعدّ حضوراً ولو لم يُحضَّر
+function attDay(sid, date, rows) {
+  const rs = (rows || ATT.data[date] || []).filter(x => x.studentId === sid && x.date === date);
+  if (rs.some(x => x.status !== 'absent')) return rs.every(x => x.status === 'present') ? 'present' : 'late';
+  if (db.records.some(r => r.studentId === sid && r.date === date)) return 'present';
+  return rs.length ? 'absent' : '';
+}
 const attRows = (date, ses) => (ATT.data[date] || []).filter(x => x.session === (ses || ''));
 const attSessions = () => [...new Set(Object.values(ATT.data).flat().map(x => x.session).filter(Boolean))];
 const attGroups = () => [...new Set(db.students.map(s => s.group).filter(Boolean))];
@@ -90,10 +97,10 @@ function weekDays(ws, hasData) {      // الأحد–الخميس افتراض�
 }
 function attWeekSheet(r, ws) {
   const list = attStudents(r.g), all = Object.keys(ATT.data).filter(d => d >= ymd(ws) && d <= ymd(addDays(ws, 6)));
-  const days = weekDays(ws, d => (ATT.data[d] || []).some(x => list.some(s => s.id === x.studentId)));
-  const marked = days.filter(d => (ATT.data[ymd(d)] || []).some(x => list.some(s => s.id === x.studentId)));
-  const cell = (s, d) => { const rs = (ATT.data[ymd(d)] || []).filter(x => x.studentId === s.id); if (!rs.length) return '<span class="d">—</span>'; return rs.some(x => x.status !== 'absent') ? (rs.every(x => x.status === 'present') ? yn(true) : '<span class="y">⏰</span>') : yn(false); };
-  const rows = list.map(s => { const pr = marked.filter(d => (ATT.data[ymd(d)] || []).some(x => x.studentId === s.id && x.status !== 'absent')).length, ab = marked.filter(d => { const rs = (ATT.data[ymd(d)] || []).filter(x => x.studentId === s.id); return rs.length && rs.every(x => x.status === 'absent'); }).length, tot = pr + ab, pct = tot ? Math.round(pr * 100 / tot) : 0; return { s, pr, ab, pct, g: tot ? attGrade(pct) : ['—', '#eee'] }; });
+  const any = d => list.some(s => attDay(s.id, d) !== '');
+  const days = weekDays(ws, any), marked = days.filter(d => any(ymd(d)));
+  const cell = (s, d) => { const v = attDay(s.id, ymd(d)); return v === 'present' ? yn(true) : v === 'late' ? '<span class="y">⏰</span>' : v === 'absent' ? yn(false) : '<span class="d">—</span>'; };
+  const rows = list.map(s => { const vs = marked.map(d => attDay(s.id, ymd(d))), pr = vs.filter(v => v === 'present' || v === 'late').length, ab = vs.filter(v => v === 'absent').length, tot = pr + ab, pct = tot ? Math.round(pr * 100 / tot) : 0; return { s, pr, ab, pct, g: tot ? attGrade(pct) : ['—', '#eee'] }; });
   return `<div class="as">${sheetHead(orgName(r.g), 'تقرير الحضور والغياب الأسبوعي')}
     <div class="as-per">الفترة: ${DAYN[days[0].getDay()]} ${AD(days[0].getDate())}/${AD(days[0].getMonth() + 1)} إلى ${DAYN[days[days.length - 1].getDay()]} ${AD(days[days.length - 1].getDate())}/${AD(days[days.length - 1].getMonth() + 1)}</div>
     <div class="as-leg"><span>✅ حاضر</span><span>⏰ متأخر</span><span>❌ غائب</span></div>
@@ -108,7 +115,7 @@ function attDaySheet(r) {
   return `<div class="as">${sheetHead(orgName(r.g), title)}
     <div class="as-per">${DAYN[parse(r.date).getDay()]} ${AD(parse(r.date).getDate())}/${AD(parse(r.date).getMonth() + 1)}/${AD(parse(r.date).getFullYear())}</div>
     <table class="as-t day"><thead><tr><th class="no"></th><th class="nm">اسم الطالب</th><th>الحضور</th><th>وقت الحضور</th><th>وقت الانصراف</th><th>الدرس</th><th>المراجعة</th><th>الانضباط</th>${hasScore ? '<th>الدرجة</th>' : ''}</tr></thead>
-    <tbody>${list.map((s, i) => { const x = by[s.id]; if (!x) return `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(hasScore ? 7 : 6)}</tr>`;
+    <tbody>${list.map((s, i) => { const x = by[s.id], dv = attDay(s.id, r.date, rs); if (!x || (x.status === 'absent' && dv === 'present')) return dv === 'present' ? `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${yn(true)}</td>${'<td>—</td>'.repeat(hasScore ? 6 : 5)}</tr>` : `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(hasScore ? 7 : 6)}</tr>`;
       const ab = x.status === 'absent', f = v => ab || v === null ? '<span class="d">—</span>' : yn(v);
       return `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${ab ? yn(false) : x.status === 'late' ? '<span class="y">⏰</span>' : yn(true)}</td><td>${ab ? '—' : tm(x.arrive)}</td><td>${ab ? '—' : tm(x.leave)}</td><td>${f(x.lesson)}</td><td>${f(x.review)}</td><td>${f(x.disc)}</td>${hasScore ? `<td>${x.score === null ? '—' : AD(x.score)}</td>` : ''}</tr>`; }).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
 }
@@ -171,12 +178,12 @@ function attCard(s) {
     if (!ATT.stu['l' + k]) { ATT.stu['l' + k] = 1; api('att_get', null, `&from=${from}&to=${to}`).then(r => { ATT.stu[k] = r.rows.filter(x => x.studentId === s.id); if (st.view === 'student' && st.sid === s.id) render(); }).catch(() => { ATT.stu[k] = []; }); }
     return '';
   }
-  const rows = ATT.stu[k]; if (!rows.length) return '';
-  const days = {}; rows.forEach(x => { (days[x.date] = days[x.date] || []).push(x); });
-  const ds = Object.keys(days).sort(), cnt = f => ds.filter(d => f(days[d])).length;
-  const pr = cnt(r => r.some(x => x.status !== 'absent')), lt = cnt(r => r.some(x => x.status === 'late') && r.every(x => x.status !== 'absent')), ab = cnt(r => r.every(x => x.status === 'absent'));
+  const rows = ATT.stu[k], all = new Set(rows.map(x => x.date)); db.records.filter(r => r.studentId === s.id && r.date >= from).forEach(r => all.add(r.date));
+  if (!rows.length) return '';
+  const ds = [...all].sort(), V = Object.fromEntries(ds.map(d => [d, attDay(s.id, d, rows)])), cnt = v => ds.filter(d => V[d] === v).length;
+  const pr = cnt('present') + cnt('late'), lt = cnt('late'), ab = cnt('absent');
   const pct = ds.length ? Math.round(pr * 100 / ds.length) : 0, g = attGrade(pct);
-  const dot = d => { const r = days[d], a = r.every(x => x.status === 'absent'), l = !a && r.some(x => x.status === 'late'); return `<i class="adot ${a ? 'a' : l ? 'l' : 'p'}" title="${d}">${a ? '✕' : l ? '⏰' : '✓'}</i>`; };
+  const dot = d => { const a = V[d] === 'absent', l = V[d] === 'late'; return `<i class="adot ${a ? 'a' : l ? 'l' : 'p'}" title="${d}">${a ? '✕' : l ? '⏰' : '✓'}</i>`; };
   return `<div class="card"><h3>📅 الحضور <span class="hint">آخر 30 يوماً</span></h3>
     <div class="shd-st" style="grid-template-columns:repeat(4,1fr)"><div><b>${pr}</b><span>حضر</span></div><div><b>${ab}</b><span>غاب</span></div><div><b>${lt}</b><span>تأخر</span></div><div><b style="font-size:16px;color:#111;background:${g[1]};border-radius:8px;display:block;margin:0 4px">${pct}٪ ${g[0]}</b><span>النسبة</span></div></div>
     <div class="adots">${ds.slice(-30).map(dot).join('')}</div></div>`;
