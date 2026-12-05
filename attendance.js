@@ -24,7 +24,12 @@ const attRows = (date, ses) => (ATT.data[date] || []).filter(x => x.session === 
 const attSessions = () => [...new Set(Object.values(ATT.data).flat().map(x => x.session).filter(Boolean))];
 const attGroups = () => [...new Set(db.students.map(s => s.group).filter(Boolean))];
 const attStudents = g => db.students.filter(s => !g || s.group === g);
-const orgName = g => g || (db.school && db.school.name) || (db.schools[0] || {}).name || 'الحلقة';
+// اسم الحلقة في رأس الكشف: المجموعة المختارة، وإلا مدرسة الطلاب المعروضين (لا أول مدرسة في القائمة)
+const orgName = g => {
+  if (g) return g;
+  const ids = [...new Set(attStudents('').map(s => s.school_id))], sc = id => (db.schools.find(x => x.id === id) || (db.school && db.school.id === id ? db.school : null) || {}).name;
+  return ids.length === 1 ? (sc(ids[0]) || 'الحلقة') : 'الحلقات';
+};
 
 /* ---------- شاشة التحضير ---------- */
 function attBlank(s) { return { studentId: s.id, status: 'present', arrive: '', leave: '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
