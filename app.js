@@ -380,7 +380,7 @@ function tabsHtml() {
   const on = (...k) => k.includes(v) ? 'on' : '';
   const t = (k, ic, l, key, badge) => `<button class="${on(...key)}" data-act="nav" data-id="${k}"><span>${ic}${badge ? `<em class="bdg">${badge}</em>` : ''}</span>${l}</button>`;
   if (staff()) return `
-    ${t('home', '🏠', 'الرئيسية', ['home', 'monthly', 'stats'])}${t('students', '👥', 'الطلاب', ['students', 'student', 'report', 'cert', 'statement'])}${db.students.length > 1 ? t('attendance', '✅', 'التحضير', ['attendance']) + `<button class="${on('attreports')} dkonly" data-act="nav" data-id="attreports"><span>🗂</span>الكشوف</button>` : ''}
+    ${t('home', '🏠', 'الرئيسية', ['home', 'monthly', 'stats'])}${t('students', '👥', 'الطلاب', ['students', 'student', 'report', 'cert', 'statement'])}${t('attendance', '✅', 'التحضير', ['attendance']) + `<button class="${on('attreports')} dkonly" data-act="nav" data-id="attreports"><span>🗂</span>الكشوف</button>`}
     <button class="fab" data-act="nav" data-id="add"><span>＋</span>تسميع</button>
     ${t('messages', '💬', 'الرسائل', ['messages'], n)}${t(isMgr() ? 'manage' : 'account', '⚙️', 'الإعدادات', ['manage', 'account', 'settings'], isMgr() ? db.requests.length : 0)}`;
   return `${t('home', '🏠', role() === 'parent' ? 'أبنائي' : 'متابعتي', ['home', 'student', 'report', 'cert', 'statement'])}${t('stats', '📊', 'إحصائيات', ['stats'])}
@@ -440,7 +440,7 @@ function viewHome() {
     <div class="stat blue"><b>${wk.r}</b><span>آيات مراجعة الأسبوع</span></div>
     <div class="stat"><b>${num(inRange(a, b).reduce((x, r) => x + rPages(r), 0))}</b><span>صفحات الأسبوع</span></div>
   </div>
-  <div class="row" style="margin-bottom:14px;flex-wrap:wrap"><button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button>${db.students.length > 1 ? '<button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn ghost" data-act="nav" data-id="attreports">🗂 كشوف الحلقة</button>' : ''}<button class="btn ghost" data-act="open-monthly">📑 الكشف الشهري</button></div>
+  <div class="row" style="margin-bottom:14px;flex-wrap:wrap"><button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn ghost" data-act="nav" data-id="attreports">🗂 كشوف الحلقة</button><button class="btn ghost" data-act="open-monthly">📑 الكشف الشهري</button></div>
   ${new Date().getDate() <= 7 ? `<div class="card" data-act="open-monthly" style="cursor:pointer;border:1.5px solid var(--gold)"><h3>📑 كشف شهر ${monthRange(-1).label} جاهز <span class="more">عرض ›</span></h3></div>` : ''}
   ${un ? `<div class="card" data-act="nav" data-id="messages" style="cursor:pointer"><h3>💬 لديك ${un} رسالة جديدة <span class="more">عرض ›</span></h3></div>` : ''}
   ${!db.students.length ? `<div class="card">${empty('👥', isMgr() ? 'ابدأ بإنشاء مدرسة ومعلم وطلاب من الإعدادات' : 'لم يُسند إليك طلاب بعد، تواصل مع المدير')}${isMgr() ? '<button class="btn block" data-act="nav" data-id="manage">⚙️ الذهاب للإعدادات</button>' : ''}</div>` : `
