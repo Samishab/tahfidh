@@ -27,8 +27,12 @@ const attStudents = g => db.students.filter(s => !g || s.group === g);
 // اسم الحلقة في رأس الكشف: المجموعة المختارة، وإلا مدرسة الطلاب المعروضين (لا أول مدرسة في القائمة)
 const orgName = g => {
   if (g) return g;
-  const ids = [...new Set(attStudents('').map(s => s.school_id))], sc = id => (db.schools.find(x => x.id === id) || (db.school && db.school.id === id ? db.school : null) || {}).name;
-  return ids.length === 1 ? (sc(ids[0]) || 'الحلقة') : 'الحلقات';
+  const sc = id => (db.schools.find(x => x.id === +id) || (db.school && db.school.id === +id ? db.school : null) || {}).name;
+  if (st.fs && sc(st.fs)) return sc(st.fs);                       // المدرسة المختارة في التصفية (حتى لو لا طلاب فيها)
+  const ids = [...new Set(attStudents('').map(s => s.school_id))];
+  if (ids.length === 1 && sc(ids[0])) return sc(ids[0]);
+  if (!ids.length) return (db.school && db.school.name) || (db.schools.length === 1 ? db.schools[0].name : 'الحلقة');
+  return 'الحلقات';
 };
 
 /* ---------- شاشة التحضير ---------- */
