@@ -123,8 +123,9 @@ function attWeekSheet(r, ws) {
   const list = attStudents(r.g), all = Object.keys(ATT.data).filter(d => d >= ymd(ws) && d <= ymd(addDays(ws, 6)));
   const any = d => list.some(s => attDay(s.id, d) !== '');
   const days = weekDays(ws, any), marked = days.filter(d => any(ymd(d)));
+  const study = Math.max(1, days.filter(d => attCfg().days.includes(d.getDay())).length);   // الدرجة من أيام الدراسة كاملة، والأيام التي لم تُحضَّر تُحسب غياباً
   const cell = (s, d) => { const v = attDay(s.id, ymd(d)); return v === 'present' ? yn(true) : v === 'late' ? '<span class="y">⏰</span>' : v === 'absent' ? yn(false) : '<span class="d">—</span>'; };
-  const rows0 = list.map(s => { const vs = marked.map(d => attDay(s.id, ymd(d))), pr = vs.filter(v => v === 'present' || v === 'late').length, ab = vs.filter(v => v === 'absent').length, tot = pr + ab, pct = tot ? Math.round(pr * 100 / tot) : 0; return { s, pr, ab, pct, g: tot ? attGrade(pct) : ['—', '#eee'] }; }), so = r.sort || 'name';
+  const rows0 = list.map(s => { const vs = marked.map(d => attDay(s.id, ymd(d))), pr = vs.filter(v => v === 'present' || v === 'late').length, pct = Math.min(100, Math.round(pr * 100 / study)), ab = Math.max(0, study - pr); return { s, pr, ab, pct, g: marked.length ? attGrade(pct) : ['—', '#eee'] }; }), so = r.sort || 'name';
   const rows = so === 'name' ? rows0 : rows0.slice().sort((a, b) => so === 'top' ? b.pct - a.pct || a.ab - b.ab : so === 'low' ? a.pct - b.pct || b.ab - a.ab : b.ab - a.ab || a.pct - b.pct);
   return `<div class="as">${sheetHead(orgName(r.g), 'تقرير الحضور والغياب الأسبوعي')}
     <div class="as-per">الفترة: ${DAYN[days[0].getDay()]} ${AD(days[0].getDate())}/${AD(days[0].getMonth() + 1)} إلى ${DAYN[days[days.length - 1].getDay()]} ${AD(days[days.length - 1].getDate())}/${AD(days[days.length - 1].getMonth() + 1)}</div>
