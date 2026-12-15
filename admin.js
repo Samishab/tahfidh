@@ -161,7 +161,7 @@ function secAudit() {
 const settingsRefresh = () => { st.adm.inbox = null; st.adm.settings = null; st.adm.mail = null; st.adm.overview = null; st.adm.audit = null; };
 Object.assign(acts, {
   'fb-read': async (id, el) => { await api('feedback_update', { id: +id, action: el.dataset.st }); st.adm.inbox = null; render(); },
-  'fb-del': async id => { if (!confirm('حذف هذه الرسالة؟')) return; await api('feedback_update', { id: +id, action: 'delete' }); st.adm.inbox = null; render(); },
+  'fb-del': async id => { if (!confirmDel('حذف هذه الرسالة؟')) return; await api('feedback_update', { id: +id, action: 'delete' }); st.adm.inbox = null; render(); },
   'adm-reload': () => { settingsRefresh(); render(); },
   'adm-rm-logo': () => { st.tmpPlat = ''; render(); },
   'adm-mail-test': async () => {

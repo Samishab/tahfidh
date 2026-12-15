@@ -704,6 +704,23 @@ try {
         audit('halaqa_assign', $h['name'] . ' / ' . count($ids) . ' + ' . count($names), 'halaqa:' . $id);
         out(['ok' => true, 'added' => count($names)]);
     }
+    case 'hq_move': {      // نقل طلاب بين الحلقات دفعة واحدة (بعد مراجعة المدير)
+        $u = need('admin', 'school_admin'); ensureHq(); $mv = is_array(body()['moves'] ?? null) ? array_slice(body()['moves'], 0, 500) : [];
+        if (!$mv) fail('لا توجد تعديلات');
+        db()->beginTransaction();
+        try {
+            foreach ($mv as $m) {
+                $sid = (int)($m['id'] ?? 0); $hn = mb_substr(trim((string)($m['halaqa'] ?? '')), 0, 80);
+                $st = q('SELECT school_id FROM students WHERE id=?', [$sid])->fetch();
+                if (!$st || !mgrOwns($u, $st['school_id'])) fail('غير مصرح', 403);
+                if ($hn !== '' && !q('SELECT 1 FROM halaqat WHERE school_id=? AND name=? AND deleted_at IS NULL', [$st['school_id'], $hn])->fetchColumn()) fail('حلقة غير موجودة');
+                q('UPDATE students SET grp=? WHERE id=?', [$hn, $sid]);
+            }
+            db()->commit();
+        } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+        audit('halaqa_move', (string)count($mv), 'halaqa');
+        out(['ok' => true, 'n' => count($mv)]);
+    }
     case 'hq_delete': {    // حذف حلقة: يبقى الطلاب بلا حلقة، والحلقة تبقى في قاعدة البيانات معلَّمة محذوفة
         $u = need('admin', 'school_admin'); ensureHq(); $id = (int)(body()['id'] ?? 0);
         $h = q('SELECT * FROM halaqat WHERE id=? AND deleted_at IS NULL', [$id])->fetch();

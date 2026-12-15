@@ -33,6 +33,8 @@ function attDay(sid, date, rows) {
 const attRows = (date, ses) => (ATT.data[date] || []).filter(x => x.session === (ses || ''));
 const attSessions = () => [...new Set(Object.values(ATT.data).flat().map(x => x.session).filter(Boolean))];
 const attGroups = () => [...new Set([...HQ.list.map(h => h.name), ...db.students.map(s => s.group)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
 const NOG = '__none';           // الطلاب الأفراد: بلا حلقة
 const attStudents = g => db.students.filter(s => !g || (g === NOG ? !s.group : s.group === g));
 // اسم الحلقة في رأس الكشف: المجموعة المختارة، وإلا مدرسة الطلاب المعروضين (لا أول مدرسة في القائمة)
@@ -49,7 +51,7 @@ const orgName = g => {
 /* ---------- شاشة التحضير ---------- */
 function attBlank(s) { const c = attCfg(); return { studentId: s.id, status: 'present', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
 function attInit() {
-  const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; if (a.g === undefined) a.g = HQ.list.length === 1 ? HQ.list[0].name : '';
+  const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; if (a.g === undefined) { const v = lsGet('tahfidh_att_g', null); a.g = v !== null && (v === '' || v === NOG || attGroups().includes(v)) ? v : (HQ.list.length === 1 ? HQ.list[0].name : ''); }
   const ex = Object.fromEntries(attRows(a.date, a.ses).map(x => [x.studentId, x]));
   a.rows = Object.fromEntries(attStudents(a.g).map(s => [s.id, ex[s.id] ? { ...attBlank(s), ...ex[s.id], score: ex[s.id].score ?? '' } : attBlank(s)]));
   a.saved = attRows(a.date, a.ses).length > 0; a.ready = true;
@@ -90,7 +92,7 @@ function viewAttendance() {
 const ATT_TABS = [['week', '✅ الحضور الأسبوعي'], ['day', '📋 الإنجاز اليومي'], ['rec', '📖 التسميع الأسبوعي']];
 function viewAttReports() {
   hqLoad();
-  const r = st.atr = st.atr || { tab: 'week', wo: 0, date: today(), ses: '', g: '' };
+  const r = st.atr = st.atr || { tab: 'week', wo: 0, date: today(), ses: '', g: lsGet('tahfidh_atr_g', '') };
   const ws = addDays(weekStart(new Date()), r.wo * 7), we = addDays(ws, 6);
   const from = r.tab === 'day' ? r.date : ymd(ws), to = r.tab === 'day' ? r.date : ymd(we);
   if (r.tab !== 'rec' && r.loadedKey !== from + to) {
@@ -109,7 +111,7 @@ function attReportBar(r, ws, we) {
       : `<div class="nav-period"><button data-act="atr-wk" data-id="-1">›</button><div>${fmtS(ws)} – ${fmtS(we)}<small>${r.wo === 0 ? 'هذا الأسبوع' : r.wo === -1 ? 'الأسبوع الماضي' : 'أسبوع سابق'}</small></div><button data-act="atr-wk" data-id="1" ${r.wo >= 0 ? 'disabled' : ''}>‹</button></div>`}
     ${attGroups().length ? `<div style="margin-top:8px"><select data-atr="g"><option value="">كل الحلقات</option>${attGroups().map(g => `<option ${r.g === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}${attStudents(NOG).length && attGroups().length ? `<option value="${NOG}" ${r.g === NOG ? 'selected' : ''}>الطلاب الأفراد</option>` : ''}</select></div>` : ''}
     ${r.tab !== 'day' ? `<div style="margin-top:8px"><select data-atr="sort"><option value="name" ${!r.sort || r.sort === 'name' ? 'selected' : ''}>الترتيب: حسب الاسم</option><option value="top" ${r.sort === 'top' ? 'selected' : ''}>الأعلى نسبة أولاً</option><option value="low" ${r.sort === 'low' ? 'selected' : ''}>الأقل نسبة أولاً</option><option value="abs" ${r.sort === 'abs' ? 'selected' : ''}>الأكثر غياباً أولاً</option></select></div>` : ''}
-    <div class="row" style="margin-top:10px"><button class="btn gold" data-act="print">🖨 طباعة / PDF</button><button class="btn ghost auto" data-act="atr-csv">⬇ Excel</button><button class="btn ghost auto" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn light auto" data-act="nav" data-id="home">رجوع</button></div>
+    <div class="bgrid" style="margin-top:10px"><button class="btn gold" data-act="print">🖨 طباعة</button><button class="btn ghost" data-act="atr-csv">⬇ Excel</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn light" data-act="nav" data-id="home">رجوع</button></div>
     <p class="hint" style="margin:8px 0 0">الورقة بحجم A4 أفقي. اختر «حفظ بتنسيق PDF» من نافذة الطباعة.</p></div>`;
 }
 const sheetHead = (name, title) => `<div class="as-head"><i></i><b>${esc(name)}</b><i></i></div><div class="as-title">${title}</div>`;
@@ -164,7 +166,7 @@ function recWeekSheet(r, ws) {
 
 /* ---------- الأحداث ---------- */
 Object.assign(acts, {
-  'att-g': id => { st.att.g = id; attInit(); render(); },
+  'att-g': id => { st.att.g = id; lsSet('tahfidh_att_g', id); attInit(); render(); },
   'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const c = attCfg(); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
   'att-chk': (id, el) => { const r = st.att.rows[+id], f = el.dataset.f; r[f] = r[f] ? 0 : 1; render(); },
   'att-all': () => { Object.values(st.att.rows).forEach(r => { r.status = 'present'; }); render(); },
@@ -174,14 +176,19 @@ Object.assign(acts, {
     ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses).concat(rows.map(r => ({ ...r, date: a.date, session: a.ses, leave: r.leave })));
     ATT.stu = {}; a.saved = true; a.loadedFor = null; toast('تم حفظ التحضير ✔'); render();
   },
-  'att-del': async () => { const a = st.att; if (!confirm('حذف تحضير هذا اليوم؟ يبقى محفوظاً في المحذوفات.')) return; await api('att_delete', { date: a.date, session: a.ses }); ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses); a.loadedFor = null; a.ready = false; toast('تم الحذف'); render(); },
+  'att-del': async () => { const a = st.att; if (!confirmDel('حذف تحضير هذا اليوم؟ يبقى محفوظاً في المحذوفات.')) return; await api('att_delete', { date: a.date, session: a.ses }); ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses); a.loadedFor = null; a.ready = false; toast('تم الحذف'); render(); },
   'atr-tab': id => { st.atr.tab = id; render(); },
   'atr-wk': id => { const r = st.atr; r.wo = Math.min(0, r.wo + +id); r.loadedKey = null; render(); },
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset || {};
+  if (d.hqsel) {
+    const s = db.students.find(x => x.id === +d.hqsel), orig = HQ.list.some(h => h.name === s.group) ? s.group : '', P = HQ.pending = HQ.pending || {};
+    if (t.value === orig) delete P[s.id]; else P[s.id] = t.value;
+    t.closest('tr').classList.toggle('chg', s.id in P); const n = Object.keys(P).length; $('#hqsave').hidden = !n; $('#hqn').textContent = n + ' تعديل غير محفوظ'; return;
+  }
   if (d.att) { const a = st.att; a[d.att] = t.value; if (d.att === 'date') { a.loadedFor = null; a.ready = false; } else attInit(); render(); }
-  if (d.atr) { const r = st.atr; r[d.atr] = t.value; r.loadedKey = null; render(); }
+  if (d.atr) { const r = st.atr; r[d.atr] = t.value; if (d.atr === 'g') lsSet('tahfidh_atr_g', t.value); r.loadedKey = null; render(); }
   if (d.ast && st.att && st.att.rows[+d.sid]) { acts['att-st'](d.sid, { dataset: { v: t.value } }); return; }
   if (d.ar && st.att && st.att.rows[+d.sid]) st.att.rows[+d.sid][d.ar] = t.value;
 });
@@ -220,12 +227,19 @@ function attCard(s) {
 /* ---------- إدارة الحلقات وإعدادات التحضير (الإعدادات) ---------- */
 function halaqatSection() {
   hqLoad(); if (!HQ.cfg) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`;
-  const n = h => db.students.filter(s => s.group === h.name).length, free = db.students.filter(s => !HQ.list.some(h => h.name === s.group)).length;
-  return `<div class="card"><h3>🕌 الحلقات</h3><p class="hint" style="margin:0 0 10px">أنشئ حلقة ثم انسب إليها طلابها. يظهر للمعلم طلاب الحلقة في التحضير والكشوف.</p>
-    <form id="hqnew" class="row"><input name="name" maxlength="80" placeholder="اسم الحلقة الجديدة، مثال: حلقة نعيم بن مسعود" required><button class="btn gold auto">＋ إضافة</button></form></div>
-  ${HQ.list.length ? `<div class="tiles">${HQ.list.map(h => `<div class="tile plat"><span>🕌</span><div><b>${esc(h.name)}</b><small>${n(h)} طالب</small></div>
-    <button class="btn gold sm auto" data-act="hq-stu" data-id="${h.id}">👥 الطلاب</button><button class="btn light sm auto" data-act="hq-ren" data-id="${h.id}" title="تغيير الاسم">✏️</button><button class="btn light sm auto" data-act="hq-del" data-id="${h.id}" title="حذف الحلقة">🗑</button></div>`).join('')}</div>` : `<div class="card">${empty('🕌', 'لا توجد حلقات بعد')}</div>`}
-  ${free ? `<p class="hint">يوجد ${free} طالب بلا حلقة.</p>` : ''}`;
+  const n = h => db.students.filter(s => s.group === h.name).length, pend = HQ.pending = HQ.pending || {}, so = HQ.sort || 'name';
+  const cur = s => s.id in pend ? pend[s.id] : (HQ.list.some(h => h.name === s.group) ? s.group : '');
+  const rows = db.students.slice().sort((a, b) => so === 'hq' ? (cur(a) === '' ? 1 : 0) - (cur(b) === '' ? 1 : 0) || cur(a).localeCompare(cur(b), 'ar') || a.name.localeCompare(b.name, 'ar') : a.name.localeCompare(b.name, 'ar'));
+  const nch = Object.keys(pend).length, opts = v => `<option value="">— بلا حلقة —</option>${HQ.list.map(h => `<option ${v === h.name ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}`;
+  return `<div class="card"><h3>🕌 الحلقات</h3>
+    <form id="hqnew" class="hqadd"><input name="name" maxlength="80" placeholder="اسم حلقة جديدة" required><button class="btn gold sm">＋ إضافة</button></form>
+    ${HQ.list.length ? `<div class="hqgrid">${HQ.list.map(h => `<div class="hqc"><div class="hqsq"><span>🕌</span><b>${esc(h.name)}</b><small>${n(h)} طالب</small></div>
+      <div class="hqb"><button class="btn light sm" data-act="hq-stu" data-id="${h.id}" title="إعدادات الحلقة">⚙️</button><button class="btn red sm" data-act="hq-del" data-id="${h.id}" title="حذف الحلقة">🗑</button></div></div>`).join('')}</div>` : `<p class="hint" style="margin:10px 0 0">لا توجد حلقات بعد. أضف الحلقة الأولى أعلاه.</p>`}</div>
+  <div class="card"><h3>👥 الطلاب <span class="hint">${rows.length}</span></h3>
+    ${HQ.list.length ? '' : '<p class="hint" style="margin:0 0 8px">أنشئ حلقة أولاً لتنسب إليها الطلاب.</p>'}
+    <div class="tw"><table class="hqt"><thead><tr><th class="no">م</th><th><button class="th-s ${so === 'name' ? 'on' : ''}" data-act="hq-sort" data-id="name">الاسم ⇅</button></th><th><button class="th-s ${so === 'hq' ? 'on' : ''}" data-act="hq-sort" data-id="hq">الحلقة ⇅</button></th></tr></thead>
+    <tbody>${rows.map((s, i) => `<tr class="${s.id in pend ? 'chg' : ''}"><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td><select data-hqsel="${s.id}" ${HQ.list.length ? '' : 'disabled'}>${opts(cur(s))}</select></td></tr>`).join('')}</tbody></table></div>
+    <div class="hqsave" id="hqsave" ${nch ? '' : 'hidden'}><span id="hqn">${nch} تعديل غير محفوظ</span><button class="btn light sm" data-act="hq-undo">تراجع</button><button class="btn gold sm" data-act="hq-save-all">💾 حفظ التعديلات</button></div></div>`;
 }
 function attCfgSection() {
   hqLoad(); if (!HQ.cfg) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`;
@@ -241,13 +255,19 @@ function attCfgSection() {
     <button class="btn gold">💾 حفظ الإعدادات</button></form>`;
 }
 Object.assign(acts, {
+  'hq-sort': id => { HQ.sort = id; render(); },
+  'hq-undo': () => { HQ.pending = {}; render(); },
+  'hq-save-all': async () => {
+    const moves = Object.entries(HQ.pending || {}).map(([id, halaqa]) => ({ id: +id, halaqa })); if (!moves.length) return;
+    if (!confirm(`حفظ نقل ${moves.length} طالب بين الحلقات؟`)) return;
+    try { await api('hq_move', { moves }); HQ.pending = {}; await refresh(); toast('تم حفظ التعديلات ✔'); render(); } catch (e) { toast(e.message); }
+  },
   'cfg-grade-add': () => { const b = $('#gradesbox'), last = b.lastElementChild; const d = document.createElement('div'); d.className = 'row grow'; d.innerHTML = '<input name="gl" maxlength="20" placeholder="التقدير" style="flex:2"><label style="flex:1;display:flex;gap:6px;align-items:center">من <input name="gm" type="number" min="0" max="100" value="50" style="width:70px">٪</label><button type="button" class="btn light sm auto" data-act="cfg-grade-del">✕</button>'; b.insertBefore(d, last); },
   'cfg-grade-del': (id, el) => { if ($('#gradesbox').children.length > 1) el.closest('.row').remove(); },
-  'hq-ren': async id => { const h = HQ.list.find(x => x.id === +id), n = prompt('اسم الحلقة', h.name); if (!n || !n.trim() || n.trim() === h.name) return; try { await api('hq_save', { id: h.id, name: n.trim() }); await refresh(); HQ.cfg = null; hqLoad(); toast('تم ✔'); } catch (e) { toast(e.message); } },
-  'hq-del': async id => { const h = HQ.list.find(x => x.id === +id); if (!confirm(`حذف «${h.name}»؟ يبقى طلابها بلا حلقة ولا يُحذف أي طالب.`)) return; try { await api('hq_delete', { id: h.id }); await refresh(); HQ.cfg = null; hqLoad(); toast('تم الحذف'); } catch (e) { toast(e.message); } },
+  'hq-del': async id => { const h = HQ.list.find(x => x.id === +id); if (!confirmDel(`حذف «${h.name}»؟ يبقى طلابها بلا حلقة ولا يُحذف أي طالب.`)) return; try { await api('hq_delete', { id: h.id }); await refresh(); HQ.cfg = null; hqLoad(); toast('تم الحذف'); } catch (e) { toast(e.message); } },
   'hq-stu': id => {
     const h = HQ.list.find(x => x.id === +id), list = db.students.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-    modal(`<h2>👥 طلاب ${esc(h.name)}</h2><input id="hqq" placeholder="بحث..." style="margin-bottom:8px">
+    modal(`<h2>⚙️ ${esc(h.name)}</h2><label class="f">اسم الحلقة</label><input id="hqname" maxlength="80" value="${esc(h.name)}" style="margin-bottom:10px"><label class="f">طلاب الحلقة</label><input id="hqq" placeholder="بحث..." style="margin-bottom:8px">
       <div id="hqlist" style="max-height:38vh;overflow:auto">${list.map(s => `<label class="rwchip" style="display:flex;margin:3px 0" data-n="${esc(s.name)}"><input type="checkbox" value="${s.id}" ${s.group === h.name ? 'checked' : ''}><span style="flex:1">${esc(s.name)}${s.group && s.group !== h.name ? ` <small class="hint">(${esc(s.group)})</small>` : ''}</span></label>`).join('') || '<p class="hint">لا يوجد طلاب بعد، أضفهم بالأسماء أدناه.</p>'}</div>
       <label class="f" style="margin-top:10px">إضافة طلاب جدد (اسم في كل سطر)</label><textarea id="hqnames" rows="4" placeholder="محمد أحمد&#10;خالد علي"></textarea>
       <button class="btn gold block" data-act="hq-stu-save" data-id="${h.id}" style="margin-top:8px">💾 حفظ</button><button class="btn light block" data-act="close" style="margin-top:6px">إلغاء</button>`);
@@ -255,7 +275,8 @@ Object.assign(acts, {
   },
   'hq-stu-save': async id => {
     const ids = [...document.querySelectorAll('#hqlist input:checked')].map(i => +i.value), names = $('#hqnames').value.split('\n').map(x => x.trim()).filter(Boolean);
-    try { const r = await api('hq_assign', { id: +id, studentIds: ids, newNames: names }); closeModal(); await refresh(); toast(r.added ? `تم، وأُضيف ${r.added} طالب ✔` : 'تم الحفظ ✔'); render(); } catch (e) { toast(e.message); }
+    const nn = $('#hqname').value.trim(), h = HQ.list.find(x => x.id === +id);
+    try { if (nn && nn !== h.name) { await api('hq_save', { id: +id, name: nn }); await refresh(); HQ.cfg = null; hqLoad(true); } const r = await api('hq_assign', { id: +id, studentIds: ids, newNames: names }); closeModal(); await refresh(); toast(r.added ? `تم، وأُضيف ${r.added} طالب ✔` : 'تم الحفظ ✔'); render(); } catch (e) { toast(e.message); }
   },
 });
 document.addEventListener('submit', async e => {

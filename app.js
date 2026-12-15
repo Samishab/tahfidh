@@ -199,6 +199,14 @@ function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2600);
 }
+/* تأكيد الحذف برمز عشوائي: يكتب المستخدم الرمز الظاهر حتى لا يحذف بالخطأ */
+function confirmDel(msg) {
+  const c = String(Math.floor(1000 + Math.random() * 9000));
+  const a = prompt(`${msg}\n\nللتأكيد اكتب هذا الرمز: ${c}`);
+  if (a === null) return false;
+  if (a.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)) !== c) { toast('الرمز غير صحيح، لم يتم الحذف'); return false; }
+  return true;
+}
 function modal(html) {
   const m = $('#modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.hidden = false;
   m.onclick = e => { if (e.target === m) closeModal(); };
@@ -381,7 +389,7 @@ function tabsHtml() {
   const t = (k, ic, l, key, badge) => `<button class="${on(...key)}" data-act="nav" data-id="${k}"><span>${ic}${badge ? `<em class="bdg">${badge}</em>` : ''}</span>${l}</button>`;
   if (staff()) return `
     ${t('home', '🏠', 'الرئيسية', ['home', 'monthly', 'stats'])}${t('students', '👥', 'الطلاب', ['students', 'student', 'report', 'cert', 'statement'])}${t('attendance', '✅', 'التحضير', ['attendance']) + `<button class="${on('attreports')} dkonly" data-act="nav" data-id="attreports"><span>🗂</span>الكشوف</button>`}
-    <button class="fab" data-act="nav" data-id="add"><span>＋</span>تسميع</button>
+    <button class="fab" data-act="nav" data-id="add"><span></span>تسميع</button>
     ${t('messages', '💬', 'الرسائل', ['messages'], n)}${t(isMgr() ? 'manage' : 'account', '⚙️', 'الإعدادات', ['manage', 'account', 'settings'], isMgr() ? db.requests.length : 0)}`;
   return `${t('home', '🏠', role() === 'parent' ? 'أبنائي' : 'متابعتي', ['home', 'student', 'report', 'cert', 'statement'])}${t('stats', '📊', 'إحصائيات', ['stats'])}
     ${t('messages', '💬', 'الرسائل', ['messages'], n)}${t('account', '⚙️', 'الإعدادات', ['account'])}`;
@@ -440,7 +448,7 @@ function viewHome() {
     <div class="stat blue"><b>${wk.r}</b><span>آيات مراجعة الأسبوع</span></div>
     <div class="stat"><b>${num(inRange(a, b).reduce((x, r) => x + rPages(r), 0))}</b><span>صفحات الأسبوع</span></div>
   </div>
-  <div class="row" style="margin-bottom:14px;flex-wrap:wrap"><button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn ghost" data-act="nav" data-id="attreports">🗂 كشوف الحلقة</button><button class="btn ghost" data-act="open-monthly">📑 الكشف الشهري</button></div>
+  <div class="bgrid" style="margin-bottom:12px"><button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn ghost" data-act="nav" data-id="attreports">🗂 الكشوف</button><button class="btn ghost" data-act="open-monthly">📑 الشهري</button></div>
   ${new Date().getDate() <= 7 ? `<div class="card" data-act="open-monthly" style="cursor:pointer;border:1.5px solid var(--gold)"><h3>📑 كشف شهر ${monthRange(-1).label} جاهز <span class="more">عرض ›</span></h3></div>` : ''}
   ${un ? `<div class="card" data-act="nav" data-id="messages" style="cursor:pointer"><h3>💬 لديك ${un} رسالة جديدة <span class="more">عرض ›</span></h3></div>` : ''}
   ${!db.students.length ? `<div class="card">${empty('👥', isMgr() ? 'ابدأ بإنشاء مدرسة ومعلم وطلاب من الإعدادات' : 'لم يُسند إليك طلاب بعد، تواصل مع المدير')}${isMgr() ? '<button class="btn block" data-act="nav" data-id="manage">⚙️ الذهاب للإعدادات</button>' : ''}</div>` : `
@@ -1010,7 +1018,7 @@ const acts = {
   ssort: id => { st.ss = nextSort(st.ss || { k: 'date', d: 1 }, id); render(); },
   'rec-view': id => { const r = db.records.find(x => x.id === +id); if (r) modal(`<h2>📋 تفاصيل التسميع</h2><div class="recbig">${recCard(r)}</div><button class="btn light block" style="margin-top:10px" data-act="close">إغلاق</button>`); },
   'edit-rec': id => { closeModal(); if (st.view !== 'add') st.editBack = st.view; const r = db.records.find(x => x.id === +id); st.form = { id: r.id, sid: r.studentId, type: r.type, enr: r.enrollmentId || '', date: r.date, surah: r.surah, surahTo: rEnd(r), from: r.from, to: r.to, grade: r.grade || '', note: r.note || '' }; go('add'); },
-  'del-rec': async id => { if (!confirm('حذف هذا التسميع؟')) return; closeModal(); await api('record_delete', { id: +id }); db.records = db.records.filter(r => r.id !== +id); render(); toast('تم الحذف'); },
+  'del-rec': async id => { if (!confirmDel('حذف هذا التسميع؟')) return; closeModal(); await api('record_delete', { id: +id }); db.records = db.records.filter(r => r.id !== +id); render(); toast('تم الحذف'); },
   quick: id => { st.form = newForm(id); st.fixed = true; go('add'); },
   'rec-all': () => { st.recAll = !st.recAll; render(); },
   'open-student': id => { st.fixed = false; st.recAll = false; go('student', { sid: +id, pe: null }); },
@@ -1028,7 +1036,7 @@ const acts = {
   'enr-done': async id => { const e = enrById(id); const r = await api('enrollment_save', { id: +id, studentId: e.studentId, status: 'completed', completed_at: today(), started_at: e.startedAt, shaykh: e.shaykh, note: e.note }); Object.assign(e, r.enrollment); render(); toast('🎉 سُجّل إتمام القراءة'); },
   'enr-reopen': async id => { const e = enrById(id); const r = await api('enrollment_save', { id: +id, studentId: e.studentId, status: 'active', started_at: e.startedAt, shaykh: e.shaykh, note: e.note }); Object.assign(e, r.enrollment); render(); },
   'enr-del': async id => { const n = db.records.filter(r => r.enrollmentId === +id).length; if (n) { const a = prompt(`⚠️ سيُحذف هذا البرنامج و ${n} تسميعاً معه.
-للتأكيد اكتب عدد التسميعات (${n}):`); if (a === null || +a !== n) { toast('أُلغي الحذف'); return; } } else if (!confirm('حذف هذا البرنامج؟')) return; await api('enrollment_delete', { id: +id }); db.enrollments = db.enrollments.filter(e => e.id !== +id); db.records = db.records.filter(r => r.enrollmentId !== +id); render(); toast('تم الحذف'); },
+للتأكيد اكتب عدد التسميعات (${n}):`); if (a === null || +a !== n) { toast('أُلغي الحذف'); return; } } else if (!confirmDel('حذف هذا البرنامج؟')) return; await api('enrollment_delete', { id: +id }); db.enrollments = db.enrollments.filter(e => e.id !== +id); db.records = db.records.filter(r => r.enrollmentId !== +id); render(); toast('تم الحذف'); },
   'edit-hafiz': id => hafizForm(student(id)),
   'cert-enr': (id, el) => certForm(+el.dataset.sid, +id),
   'jam-all': () => document.querySelectorAll('[name=jam]').forEach(c => { c.checked = ALL20.includes(c.value); }),
@@ -1069,7 +1077,7 @@ const acts = {
   mnext: () => { if (st.mo < 0) { st.mo++; render(); } },
   'open-cert': id => go('cert', { cid: +id }),
   'cert-new': id => certForm(id),
-  'del-cert': async id => { if (!confirm('حذف هذه الشهادة نهائياً؟')) return; await api('cert_delete', { id: +id }); db.certs = db.certs.filter(c => c.id !== +id); go('student'); toast('تم حذف الشهادة'); },
+  'del-cert': async id => { if (!confirmDel('حذف هذه الشهادة نهائياً؟')) return; await api('cert_delete', { id: +id }); db.certs = db.certs.filter(c => c.id !== +id); go('student'); toast('تم حذف الشهادة'); },
   'open-thread': id => { closeModal(); go('messages', { thread: +id }); },
   'close-thread': () => { st.thread = null; st.draft = ''; render(); },
   logout,
@@ -1094,17 +1102,17 @@ const acts = {
     const ids = [...document.querySelectorAll('[name=rs]:checked')].map(x => +x.value);
     await api('request_approve', { id: +id, student_ids: ids }); await refresh(); closeModal(); render(); toast('تمت الموافقة وتفعيل الحساب ✔');
   },
-  'req-reject': async id => { if (!confirm('رفض هذا الطلب وحذفه؟')) return; await api('request_reject', { id: +id }); await refresh(); closeModal(); render(); toast('تم رفض الطلب'); },
+  'req-reject': async id => { if (!confirmDel('رفض هذا الطلب وحذفه؟')) return; await api('request_reject', { id: +id }); await refresh(); closeModal(); render(); toast('تم رفض الطلب'); },
   /* الإدارة */
   mtab: id => { st.mt = id; render(); },
   'np-add': () => { const b = $('#np_box'); if (b.querySelectorAll('.np_row').length >= 4) return toast('الحد 4 أولياء أمور في المرة'); const d = document.createElement('div'); d.className = 'np_row gap'; d.innerHTML = '<input name="np_name" placeholder="اسم ولي الأمر"><input name="np_email" type="email" inputmode="email" autocapitalize="off" placeholder="البريد الإلكتروني (اختياري)"><input name="np_phone" type="tel" placeholder="الجوال (إن لم يكن بريد)">'; b.insertBefore(d, b.lastElementChild); },
   'add-school': () => schoolForm(),
   'edit-school': id => schoolForm(db.schools.find(s => s.id === +id)),
-  'del-school': async id => { if (!confirm('حذف هذه المدرسة؟')) return; await api('school_delete', { id: +id }); await refresh(); closeModal(); render(); toast('تم الحذف'); },
+  'del-school': async id => { if (!confirmDel('حذف هذه المدرسة؟')) return; await api('school_delete', { id: +id }); await refresh(); closeModal(); render(); toast('تم الحذف'); },
   'add-user': () => { if (st.mt !== 'admin' && st.mt !== 'solo' && !db.schools.length) return toast('أنشئ مدرسة أولاً'); userForm(); },
   'skip-force': () => { st.skipForce = true; render(); },
   'edit-user': id => { const u = userById(id); if (!u) return toast('الحساب غير ظاهر مع فلتر المدرسة الحالي — اختر «كل المدارس»'); userForm(u); },
-  'del-user': async id => { if (!confirm('حذف هذا الحساب نهائياً؟')) return; await api('user_delete', { id: +id }); await refresh(); closeModal(); render(); toast('تم الحذف'); },
+  'del-user': async id => { if (!confirmDel('حذف هذا الحساب نهائياً؟')) return; await api('user_delete', { id: +id }); await refresh(); closeModal(); render(); toast('تم الحذف'); },
   'reset-pw': id => {
     const u = userById(id) || {};
     modal(`<h2>🔑 كلمة مرور ${esc(u.name || '')}</h2>
@@ -1116,7 +1124,7 @@ const acts = {
   },
   'add-student': () => studentForm(),
   'edit-student': id => studentForm(student(id)),
-  'del-student': async id => { const s = student(id); if (!confirm(`حذف الطالب "${s.name}" وكل تسميعاته ورسائله نهائياً؟`)) return; await api('student_delete', { id: +id }); await refresh(); closeModal(); go('students'); toast('تم حذف الطالب'); },
+  'del-student': async id => { const s = student(id); if (!confirmDel(`حذف الطالب "${s.name}" وكل تسميعاته ورسائله نهائياً؟`)) return; await api('student_delete', { id: +id }); await refresh(); closeModal(); go('students'); toast('تم حذف الطالب'); },
   'wa-creds': (id, el) => window.open(`https://wa.me/${waNum(el.dataset.phone)}?text=${encodeURIComponent(el.dataset.txt)}`, '_blank'),
   copy: async (id, el) => { try { await navigator.clipboard.writeText(el.dataset.txt); toast('تم النسخ ✔'); } catch { toast('تعذر النسخ'); } }
 };

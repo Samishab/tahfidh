@@ -359,7 +359,7 @@ function extForm(sid, x) {
 Object.assign(acts, {
   'ext-new': id => extForm(+id, null),
   'ext-open': id => { const x = (db.extIjazat || []).find(v => v.id === +id); if (!x) return; if (staff()) return extForm(x.studentId, x); if (x.hasFile) window.open('api/index.php?r=ext_file&id=' + x.id, '_blank', 'noopener'); },
-  'ext-del': async id => { if (!confirm('حذف هذه الإجازة؟ تبقى محفوظة في المحذوفات.')) return; await api('ext_delete', { id: +id }); db.extIjazat = db.extIjazat.filter(v => v.id !== +id); closeModal(); render(); toast('تم الحذف'); },
+  'ext-del': async id => { if (!confirmDel('حذف هذه الإجازة؟ تبقى محفوظة في المحذوفات.')) return; await api('ext_delete', { id: +id }); db.extIjazat = db.extIjazat.filter(v => v.id !== +id); closeModal(); render(); toast('تم الحذف'); },
 });
 document.addEventListener('submit', async e => {
   const f = e.target; if (f.id !== 'extform') return;
@@ -400,7 +400,7 @@ Object.assign(acts, {
   'ij-back': () => go(st.ijBack && st.ijBack !== 'ijtpls' ? st.ijBack : 'students'),
   'ij-new': id => { ijLoad().then(() => ijIssueForm(+id)); if (IJ.loaded) ijIssueForm(+id); },
   'ij-open': id => { st.ijBack = st.view; go('ijaza', { ijv: { mode: 'saved', id: +id } }); },
-  'ij-del': async id => { if (!confirm('حذف هذه الإجازة نهائياً؟')) return; await api('ijaza_delete', { id: +id }); IJ.list = IJ.list.filter(i => i.id !== +id); toast('تم الحذف'); go(st.ijBack || 'students'); },
+  'ij-del': async id => { if (!confirmDel('حذف هذه الإجازة نهائياً؟')) return; await api('ijaza_delete', { id: +id }); IJ.list = IJ.list.filter(i => i.id !== +id); toast('تم الحذف'); go(st.ijBack || 'students'); },
   'ij-approve': async id => { if (!confirm('اعتماد هذه الإجازة؟ ستظهر للطالب وولي أمره.')) return; const r = await api('ijaza_approve', { id: +id }); const ix = IJ.list.findIndex(i => i.id === +id); if (ix >= 0) IJ.list[ix] = r.ijaza; render(); toast('تم الاعتماد ✔'); },
   'ij-edit': id => { const i = IJ.list.find(x => x.id === +id); if (i) ijIssueForm(i.studentId, i.id); },
   'ij-tpl-new': () => { st.ije = { target: 'tpl', id: 0, name: '', T: ijDefault() }; go('ijtpl'); },
@@ -413,7 +413,7 @@ Object.assign(acts, {
     const r = await api('ijaza_tpl_save', { id: old ? old.id : 0, name: IJ_MARGHANI.name, data: d }); if (old) Object.assign(old, r.tpl); else IJ.tpls.push(r.tpl); toast('تمت إضافة النموذج ✔'); render();
   },
   'ij-tpl-copy': async id => { const t = IJ.tpls.find(x => x.id === +id); if (!t) return; const r = await api('ijaza_tpl_save', { id: 0, name: t.name + ' (نسخة)', data: t.data }); IJ.tpls.push(r.tpl); toast('تم النسخ'); render(); },
-  'ij-tpl-del': async id => { if (!confirm('حذف هذا النموذج؟ الإجازات الصادرة منه تبقى كما هي.')) return; await api('ijaza_tpl_delete', { id: +id }); IJ.tpls = IJ.tpls.filter(t => t.id !== +id); render(); },
+  'ij-tpl-del': async id => { if (!confirmDel('حذف هذا النموذج؟ الإجازات الصادرة منه تبقى كما هي.')) return; await api('ijaza_tpl_delete', { id: +id }); IJ.tpls = IJ.tpls.filter(t => t.id !== +id); render(); },
   'ij-tpl-back': () => { const e = st.ije; st.ije = null; go(e && e.target === 'ijaza' ? 'ijaza' : 'ijtpls'); },
   'ij-preview': () => {
     const f = $('#ijtform'), T = ijCollect(f), e = st.ije; e.T = T;
