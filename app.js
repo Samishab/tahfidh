@@ -219,7 +219,7 @@ const NAV_KEYS = ['form', 'fixed', 'view', 'sid', 'thread', 'mt', 'ro', 'mo', 's
 function saveNav() {
   try { if (!db.me || ['verify', 'signup', 'feedback'].includes(st.view)) return; const o = { uid: db.me.id }; NAV_KEYS.forEach(k => { o[k] = st[k]; }); sessionStorage.setItem('tahfidh_nav', JSON.stringify(o)); } catch { }
 }
-const NAV_VIEWS = ['about', 'home', 'add', 'students', 'student', 'stats', 'search', 'settings', 'report', 'monthly', 'cert', 'statement', 'messages', 'manage', 'account', 'attendance', 'attreports'];
+const NAV_VIEWS = ['about', 'home', 'add', 'students', 'student', 'stats', 'search', 'settings', 'report', 'monthly', 'cert', 'statement', 'messages', 'manage', 'account', 'attendance', 'attreports', 'today'];
 function restoreNav() {
   try {
     const o = JSON.parse(sessionStorage.getItem('tahfidh_nav') || 'null'); if (!o || o.uid !== db.me.id || !NAV_VIEWS.includes(o.view)) return;
@@ -380,7 +380,7 @@ const TITLES = {
   add: () => ['تسجيل تسميع', 'حفظ جديد أو مراجعة'], students: () => ['الطلاب', ''], student: () => ['ملف الطالب', ''],
   ijaza: () => ['الإجازة', 'قابلة للطباعة PDF'], ijtpls: () => ['نماذج الإجازة', 'النصوص والأسانيد'], ijtpl: () => ['تعديل نموذج الإجازة', 'نصوص وأسانيد وشكل'],
   stats: () => ['الإحصائيات', 'أسبوعية وشهرية'], report: () => ['التقرير الشهري', 'قابل للطباعة PDF'], settings: () => ['الإعدادات', 'القراءات'], monthly: () => ['الكشف الشهري', 'إحصائيات الحلقة'], cert: () => ['الشهادة', 'قابلة للطباعة'], statement: () => ['كشف التسميع', 'للفترة المختارة'], messages: () => ['الرسائل', 'ملاحظات واستفسارات'],
-  attendance: () => ['التحضير', 'حضور وغياب الطلاب'], attreports: () => ['كشوف الحلقة', 'حضور وتسميع'],
+  today: () => ['طلاب اليوم', 'متابعة اليوم'], attendance: () => ['التحضير', 'حضور وغياب الطلاب'], attreports: () => ['كشوف الحلقة', 'حضور وتسميع'],
   about: () => ['عن المنصة', ''], manage: () => ['الإعدادات', 'لوحة التحكم والحسابات'], account: () => ['الإعدادات', ''], search: () => ['البحث', 'في حدود صلاحياتك']
 };
 function tabsHtml() {
@@ -453,10 +453,9 @@ function viewHome() {
   ${un ? `<div class="card" data-act="nav" data-id="messages" style="cursor:pointer"><h3>💬 لديك ${un} رسالة جديدة <span class="more">عرض ›</span></h3></div>` : ''}
   ${!db.students.length ? `<div class="card">${empty('👥', isMgr() ? 'ابدأ بإنشاء مدرسة ومعلم وطلاب من الإعدادات' : 'لم يُسند إليك طلاب بعد، تواصل مع المدير')}${isMgr() ? '<button class="btn block" data-act="nav" data-id="manage">⚙️ الذهاب للإعدادات</button>' : ''}</div>` : `
   <div class="card"><h3>🌟 الأكثر نشاطاً هذا الأسبوع</h3>
-    ${top.length ? `<div class="list">${top.map(({ s, a: x }, i) => `<div class="item" data-act="open-student" data-id="${s.id}"><div class="avatar">${['🥇', '🥈', '🥉'][i]}</div>
-      <div class="t"><b>${esc(s.name)}</b><small>حفظ ${x.h} • مراجعة ${x.r}${x.q ? ' • قراءة ' + x.q : ''} آية</small></div><div class="side"><b>${x.days.size}</b><small>أيام</small></div></div>`).join('')}</div>` : empty('🌱', 'لا يوجد تسميع هذا الأسبوع بعد')}
+    ${top.length ? `<div class="topc">${top.map(({ s, a: x }, i) => `<div class="tc" data-act="open-student" data-id="${s.id}"><i>${['🥇', '🥈', '🥉'][i]}</i><b>${esc(s.name)}</b><small>حفظ ${x.h} • مراجعة ${x.r}</small><small>${x.days.size} أيام</small></div>`).join('')}</div>` : empty('📭', 'لا يوجد نشاط هذا الأسبوع')}
   </div>
-  ${todayCard()}`}
+  ${todayDonut()}`}
   <div class="card"><h3>📋 تسميع اليوم</h3>
     ${tod.length ? recTable(tod, { who: true, filter: false }) : empty('📖', 'لا يوجد تسميع اليوم')}
   </div>`;
@@ -986,7 +985,7 @@ function render() {
   if (!st.ready) { $('#app').innerHTML = `<div class="auth"><div class="brand">${logoImg()}<h1>${esc(platformBrand().name)}</h1><p>جارٍ التحميل...</p></div></div>`; return; }
   if (st.view === 'verify') return renderVerify();
   if (!db.me) { if (st.view === 'about') return renderAbout(); if (st.view === 'feedback') return renderFeedback(); if (st.view === 'signup') { renderSignup(); suToggle((($('#su_role') || {}).value) || 'solo'); return; } return renderLogin(); }
-  const views = { about: viewAbout, home: viewHome, add: viewAdd, students: viewStudents, student: viewStudent, attendance: viewAttendance, attreports: viewAttReports, stats: viewStats, search: viewSearch, settings: viewSettings, report: viewReport, monthly: viewMonthly, cert: viewCert, ijaza: viewIjaza, ijtpls: viewIjTpls, ijtpl: viewIjTpl, statement: viewStatement, messages: viewMessages, manage: viewSettingsHub, account: viewSettingsHub };
+  const views = { about: viewAbout, home: viewHome, add: viewAdd, students: viewStudents, student: viewStudent, today: viewToday, attendance: viewAttendance, attreports: viewAttReports, stats: viewStats, search: viewSearch, settings: viewSettings, report: viewReport, monthly: viewMonthly, cert: viewCert, ijaza: viewIjaza, ijtpls: viewIjTpls, ijtpl: viewIjTpl, statement: viewStatement, messages: viewMessages, manage: viewSettingsHub, account: viewSettingsHub };
   if (!staff() && ['attendance', 'attreports', 'add', 'students', 'manage', 'monthly', 'settings', 'ijtpls', 'ijtpl'].includes(st.view)) st.view = 'home';
   if (!isMgr() && st.view === 'manage') st.view = 'account';
   shell(views[st.view]());

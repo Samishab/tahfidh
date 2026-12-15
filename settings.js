@@ -83,7 +83,7 @@ function todayCard() {
     return { s, last, days: last ? Math.round((t0 - parse(last)) / 864e5) : null };
   }).sort((a, b) => (a.days === 0) - (b.days === 0) || (b.days ?? 9999) - (a.days ?? 9999));
   const done = rows.filter(r => r.days === 0).length, absN = db.students.filter(s => dayV(s) === 'absent').length;
-  return `<div class="card"><h3>🗓 طلاب اليوم <span class="hint">سمّع ${done} من ${rows.length}${absN ? ' • غائب ' + absN : ''}</span></h3><div class="tiles">${rows.slice(0, 60).map(({ s, days }) => `<div class="tile ${(days === null || days > 7) && dayV(s) !== 'absent' ? 'late' : ''}" data-act="open-student" data-id="${s.id}">
+  return `<div class="card"><h3>🗓 طلاب اليوم <span class="hint">سمّع ${done} من ${rows.length}${absN ? ' • غائب ' + absN : ''}</span></h3><div class="tiles cmp">${rows.slice(0, 200).map(({ s, days }) => `<div class="tile ${(days === null || days > 7) && dayV(s) !== 'absent' ? 'late' : ''}" data-act="open-student" data-id="${s.id}">
     <span>${dayV(s) === 'absent' ? '🚫' : days === 0 ? '✅' : days === null || days > 7 ? '⚠️' : '⏳'}</span><div><b>${esc(s.name)}</b><small>${dayV(s) === 'absent' ? 'غائب اليوم • ' : dayV(s) === 'late' ? 'متأخر اليوم • ' : dayV(s) === 'present' ? 'حاضر • ' : ''}${days === 0 ? 'سمّع اليوم' : days === null ? 'لم يُسمَّع له بعد' : days > 7 ? 'منقطع منذ ' + days + ' يوماً' : 'آخر تسميع قبل ' + days + ' يوم'}</small></div>
     <button class="btn ${days === 0 ? 'light' : 'gold'} sm auto" data-act="quick" data-id="${s.id}" title="تسميع جديد">＋</button></div>`).join('')}</div></div>`;
 }
@@ -108,3 +108,19 @@ document.addEventListener('submit', async e => {
     closeModal(); render(); toast('تم حفظ الروايات ✔');
   } catch (err) { toast(err.message || 'تعذر الحفظ'); }
 });
+
+/* قرص متابعة اليوم في الرئيسية؛ الضغط عليه يفتح كروت الطلاب */
+function todayDonut() {
+  if (!db.students.length) return '';
+  if (!ATT.todayLoaded) { ATT.todayLoaded = 1; attLoad(today(), today()).then(() => { if (st.view === 'home' || st.view === 'today') render(); }).catch(() => { }); }
+  const rec = new Set(db.records.filter(r => r.date === today()).map(r => r.studentId));
+  const n = db.students.length, done = db.students.filter(s => rec.has(s.id)).length, ab = db.students.filter(s => !rec.has(s.id) && attDay(s.id, today()) === 'absent').length, rest = n - done - ab;
+  const seg = [[done, '#2e9b6a', 'سمّع'], [ab, '#e5594f', 'غائب'], [rest, '#d8ddd9', 'لم يسمّع']], R = 15.9155; let off = 25;
+  const arcs = seg.filter(x => x[0]).map(([v, c]) => { const p = v * 100 / n, o = `<circle r="${R}" cx="21" cy="21" fill="none" stroke="${c}" stroke-width="6" stroke-dasharray="${p.toFixed(2)} ${(100 - p).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/>`; off -= p; return o; }).join('');
+  return `<div class="card donutc" data-act="nav" data-id="today" style="cursor:pointer"><h3>🗓 طلاب اليوم <span class="more">عرض الكروت ›</span></h3>
+    <div class="dn"><svg viewBox="0 0 42 42" width="104" height="104"><circle r="${R}" cx="21" cy="21" fill="none" stroke="#eef1ee" stroke-width="6"/>${arcs}<text x="21" y="22.6" text-anchor="middle" font-size="8" font-weight="800" fill="#1b5e3b">${AD(done)}/${AD(n)}</text></svg>
+    <div class="dl">${seg.map(([v, c, l]) => `<div><i style="background:${c}"></i>${l} <b>${AD(v)}</b></div>`).join('')}</div></div></div>`;
+}
+function viewToday() {
+  return `<div class="sec-h"><button class="btn light sm auto" data-act="nav" data-id="home">→ الرئيسية</button><b>طلاب اليوم</b></div>${todayCard()}`;
+}

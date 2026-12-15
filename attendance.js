@@ -10,7 +10,7 @@ const attCfg = () => HQ.cfg || CFG0;
 function hqLoad(force) {
   if ((HQ.cfg && !force) || HQ.loading || !staff()) return;
   HQ.loading = true;
-  api('hq_list', null, isAdmin() && st.fs ? '&school_id=' + encodeURIComponent(st.fs) : '').then(r => { HQ.list = r.halaqat; HQ.cfg = r.cfg; HQ.loading = false; if (['attendance', 'attreports', 'settings'].includes(st.view)) render(); }).catch(() => { HQ.loading = false; HQ.cfg = CFG0; });
+  api('hq_list', null, isAdmin() && st.fs ? '&school_id=' + encodeURIComponent(st.fs) : '').then(r => { HQ.list = r.halaqat; HQ.cfg = r.cfg; HQ.loading = false; render(); }).catch(() => { HQ.loading = false; HQ.cfg = CFG0; render(); });
 }
 const attGrade = p => { const gs = attCfg().grades.slice().sort((a, b) => b.min - a.min); let i = gs.findIndex(g => p >= g.min); if (i < 0) i = gs.length - 1; return [gs[i].label, GCOL[Math.min(i, GCOL.length - 1)]]; };
 const ATT = { data: {}, loaded: {} };       // data[date] = [{...}]
