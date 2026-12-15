@@ -75,7 +75,30 @@ function lastOf(sid, type, enr, until) {
   return db.records.filter(r => r.studentId === +sid && r.type === type && (!until || r.date <= until) && (enr ? r.enrollmentId === +enr : !r.enrollmentId))
     .sort((a, b) => (a.date + String(a.id).padStart(9, '0')).localeCompare(b.date + String(b.id).padStart(9, '0'))).pop();
 }
+const recKey = r => r.date + String(r.id).padStart(9, '0');
+// المراجعة تنتقل إلى السورة التي أتمّ الطالب حفظها حديثاً (وتستمر عليها أياماً)، ويعيده زر «المراجعة السابقة» إلى موضعه قبلها
+function revMode(sid, date) {
+  const hs = db.records.filter(r => r.studentId === +sid && r.type === 'hifz' && !r.enrollmentId && (!date || r.date <= date) && r.to >= Q.count(rEnd(r))).sort((a, b) => recKey(a).localeCompare(recKey(b)));
+  const F = hs.pop(); if (!F) return null;
+  const fs = rEnd(F), revs = db.records.filter(r => r.studentId === +sid && r.type === 'review' && !r.enrollmentId && (!date || r.date <= date)).sort((a, b) => recKey(a).localeCompare(recKey(b)));
+  const inF = r => recKey(r) > recKey(F) && r.surah === fs && rEnd(r) === fs, last = revs[revs.length - 1];
+  const after = revs.filter(r => recKey(r) > recKey(F));
+  if (after.length && !(last && inF(last))) return null;
+  const prev = revs.filter(r => !inF(r)).pop();
+  return { surah: fs, fresh: !after.length, last, prev };
+}
+function posFrom(l, type) {
+  const qr = type === 'qiraa', P = o => ({ ...o, surahTo: o.surah }), ls = rEnd(l);
+  if (l.to < Q.count(ls)) return P({ surah: ls, from: l.to + 1, to: '', hint: `آخر موضع: ${Q.name(ls)} آية ${l.to} — يبدأ من الآية ${l.to + 1}` });
+  if (ls === 114) return P({ surah: 114, from: 1, to: '', hint: qr ? 'ما شاء الله! أتمّ الختمة 🎉' : 'ما شاء الله! أتمّ المصحف 🎉' });
+  return P({ surah: ls + 1, from: 1, to: '', hint: `أنهى سورة ${Q.name(ls)} — اقتراح: ${Q.name(ls + 1)} من أولها` });
+}
 function nextPos(sid, type, enr, date) {
+  if (type === 'review' && !enr) {
+    const m = revMode(sid, date);
+    if (m && m.fresh) return { surah: m.surah, surahTo: m.surah, from: 1, to: '', hint: `أتمّ حفظ ${Q.name(m.surah)} — اقتراح: مراجعتها من أولها` };
+    if (m && m.last && m.last.to >= Q.count(m.surah)) return { surah: m.surah === 114 ? 114 : m.surah, surahTo: m.surah, from: 1, to: '', hint: `أتمّ مراجعة ${Q.name(m.surah)} — اضغط «↩ المراجعة السابقة» للعودة لموضعك قبلها` };
+  }
   const l = lastOf(sid, type, enr, date), qr = type === 'qiraa', P = o => ({ ...o, surahTo: o.surah });
   if (!l && type === 'hifz') { const pn = priorNext(student(sid)?.priorMem); if (pn) return pn; }
   if (!l) return P({ surah: qr ? 1 : (type === 'hifz' ? 78 : 1), from: 1, to: '', hint: qr ? 'بداية الختمة من سورة الفاتحة' : '' });
@@ -504,6 +527,7 @@ function viewAdd() {
       <input type="number" inputmode="numeric" data-f="to" value="${f.to}" min="1" max="${Q.count(s2)}" placeholder="آية 1–${Q.count(s2)}" title="رقم الآية"></div>
     <div class="hscroll">${[5, 10, 15, 20].map(n => `<button type="button" class="chip" data-act="len" data-id="${n}">${n} آيات</button>`).join('')}<button type="button" class="chip" data-act="len" data-id="end">إلى نهاية السورة</button></div>
     ${f.hint ? `<div class="hint" id="poshint" style="margin:-2px 0">💡 ${esc(f.hint)}</div>` : ''}
+    ${(() => { if (f.type !== 'review' || f.enr || f.id || !f.sid) return ''; const m = revMode(f.sid, f.date); return m && m.prev ? '<button type="button" class="btn light sm" data-act="rev-prev" style="margin:2px 0">↩ المراجعة السابقة</button>' : ''; })()}
     <div class="info sm" id="info"></div>
 ${!f.enr ? `<div class="hscroll" id="grades"><span class="hint" style="align-self:center">التقدير</span>${GRADES.map(g => `<button type="button" class="chip ${f.grade === g ? 'on' : ''}" data-act="grade" data-id="${g}">${g}</button>`).join('')}</div>
     <label class="row" style="gap:8px;font-size:14px"><input type="checkbox" data-f="redo" style="width:auto;flex:none" ${f.redo ? 'checked' : ''}> ↺ إعادة <small class="hint">(تسميع مكرر لنفس المقطع في نفس اليوم)</small></label>` : ''}
@@ -1007,6 +1031,7 @@ const acts = {
   nav: id => { if (id === 'manage' || id === 'account') st.sec = null; st.fixed = false; if (id === 'add' && (!st.form || st.form.id)) st.form = newForm(''); go(id, { thread: null }); },
   showpw: () => { const p = $('#pw'); p.type = p.type === 'password' ? 'text' : 'password'; },
   close: closeModal,
+  'rev-prev': () => { const f = st.form, m = revMode(f.sid, f.date); if (!m || !m.prev) return; Object.assign(f, posFrom(m.prev, 'review')); render(); },
   type: id => { st.form.type = id; if (!st.form.id && st.form.sid) Object.assign(st.form, nextPos(st.form.sid, id, '')); render(); },
   grade: id => { st.form.grade = st.form.grade === id ? '' : id; document.querySelectorAll('#grades .chip').forEach(c => c.classList.toggle('on', c.dataset.id === st.form.grade)); },
   len: id => {
