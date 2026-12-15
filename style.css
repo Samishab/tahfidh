@@ -661,3 +661,4 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .hrow{align-items:flex-start!important}.hrow .dl,.dl{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center;gap:4px!important}
 .dl .pill{min-width:26px;height:22px;padding:0 6px;border-radius:11px;color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;text-shadow:0 1px 1px #0003}
 .dl .pill:last-child{color:#444;text-shadow:none}
+@media (min-width:700px){.hrow>.donutc{flex:0 0 150px!important;width:150px}.hrow>.card:last-child{flex:1 1 0!important}.hrow .topc .tc{flex:0 0 130px}}
