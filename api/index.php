@@ -1415,11 +1415,12 @@ try {
         $u = user(); if ($u) { $name = $name ?: $u['name']; $email = $email ?: strtolower((string)($u['email'] ?? '')); }
         q('INSERT INTO feedback (kind,name,email,message,user_id,ip) VALUES (?,?,?,?,?,?)', [$kind, $name, $email, $msg, $u ? (int)$u['id'] : null, ip()]);
         try {
-            $to = cfgv('contact_email') ?: (string)q("SELECT email FROM users WHERE role='admin' AND email IS NOT NULL AND email<>'' ORDER BY id LIMIT 1")->fetchColumn();
-            if ($to !== '' && cfgv('smtp_enabled') === '1') {
+            $tos = array_values(array_filter(array_map('trim', explode(',', cfgv('contact_email')))));
+            if (!$tos) { $a1 = (string)q("SELECT email FROM users WHERE role='admin' AND email IS NOT NULL AND email<>'' ORDER BY id LIMIT 1")->fetchColumn(); if ($a1 !== '') $tos = [$a1]; }
+            if ($tos && cfgv('smtp_enabled') === '1') {
                 $kl = ['contact' => 'رسالة تواصل', 'suggestion' => 'اقتراح', 'issue' => 'مشكلة', 'praise' => 'رأي / شكر'][$kind];
                 $inner = '<p style="margin:0 0 10px"><b>' . h($kl) . '</b></p><p style="margin:0 0 6px">من: ' . h($name ?: 'بدون اسم') . ($email ? ' (' . h($email) . ')' : '') . '</p><div style="background:#f4f8f5;border-radius:10px;padding:12px;white-space:pre-wrap">' . h($msg) . '</div>';
-                smtpSend($to, '@@PN@@ — ' . $kl . ' جديدة', mailLayout('رسالة جديدة', $inner), $kl . "\nمن: " . $name . ' ' . $email . "\n\n" . $msg . mailPlainFoot(), 'mail');
+                foreach (array_slice($tos, 0, 5) as $to) { try { smtpSend($to, '@@PN@@ — ' . $kl . ' جديدة', mailLayout('رسالة جديدة', $inner), $kl . "\nمن: " . $name . ' ' . $email . "\n\n" . $msg . mailPlainFoot(), 'mail'); } catch (Throwable $e2) { } }
             }
         } catch (Throwable $e) { }
         out(['ok' => true]);
@@ -1473,7 +1474,9 @@ try {
             $logo = (string)($v['platform_logo'] ?? 'keep');
             if ($logo !== 'keep' && $logo !== '' && (!str_starts_with($logo, 'data:image/') || strlen($logo) > 400000)) fail('الشعار غير صالح');
             $set = ['platform_name' => $txt('platform_name', 40) ?: 'صاحب القرآن', 'platform_tagline' => $txt('platform_tagline', 90), 'platform_waqf' => $txt('platform_waqf', 200), 'about_text' => $txt('about_text', 4000)];
-            $ce = strtolower($txt('contact_email', 190)); if ($ce !== '' && !filter_var($ce, FILTER_VALIDATE_EMAIL)) fail('بريد استقبال الرسائل غير صحيح'); $set['contact_email'] = $ce;
+            $ces = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;،]+/u', strtolower((string)($v['contact_email'] ?? ''))))))); if (count($ces) > 5) fail('الحد الأقصى ٥ بريدات للإشعار');
+            foreach ($ces as $ce1) if (!filter_var($ce1, FILTER_VALIDATE_EMAIL)) fail('بريد غير صحيح: ' . mb_substr($ce1, 0, 60));
+            $set['contact_email'] = implode(',', $ces);
             if ($logo !== 'keep') $set['platform_logo'] = $logo;
             $set += ['beta_badge' => $txt('beta_badge', 80), 'beta_note' => $txt('beta_note', 400), 'week_start' => $int('week_start', 0, 6, 6),
                 'announce_on' => $bool('announce_on'), 'announce_title' => $txt('announce_title', 100), 'announce_text' => $txt('announce_text', 600), 'announce_audience' => $aud];
