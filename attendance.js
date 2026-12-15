@@ -74,14 +74,15 @@ function viewAttendance() {
     ${a.saved ? '<p class="hint" style="margin:6px 0 0">✔ يوجد تحضير محفوظ لهذا اليوم — يمكنك تعديله ثم حفظه.</p>' : ''}
   </div>
   ${rows.length ? `<div class="att-list">${list.map(s => { const r = a.rows[s.id]; if (!r) return '';
-    const on = k => r.status === k ? 'on ' + k : '', here = r.status !== 'absent', chk = (f, l) => `<button type="button" class="ac ${r[f] ? 'on' : ''}" data-act="att-chk" data-id="${s.id}" data-f="${f}">${r[f] ? '✔' : '○'} ${l}</button>`;
+    const c = attCfg(), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status !== 'absent';
     return `<div class="att-row ${r.status}" data-sid="${s.id}">
-      <div class="att-nm"><b>${esc(s.name)}</b><div class="att-st">
-        <button type="button" class="${on('present')}" data-act="att-st" data-id="${s.id}" data-v="present">✅ حاضر</button><button type="button" class="${on('late')}" data-act="att-st" data-id="${s.id}" data-v="late">⏰ متأخر</button><button type="button" class="${on('absent')}" data-act="att-st" data-id="${s.id}" data-v="absent">❌ غائب</button></div></div>
-      ${here ? `<div class="att-more"><label>وصل <input type="time" data-ar="arrive" data-sid="${s.id}" value="${r.arrive || ''}"></label><label>انصرف <input type="time" data-ar="leave" data-sid="${s.id}" value="${r.leave || ''}"></label>
-        <label>الدرجة <input type="number" data-ar="score" data-sid="${s.id}" min="0" max="100" step="0.5" inputmode="decimal" value="${r.score}" placeholder="—"></label>
-        ${attCfg().cols.length ? `<div class="att-chk">${attCfg().cols.includes('lesson') ? chk('lesson', 'الدرس') : ''}${attCfg().cols.includes('review') ? chk('review', 'المراجعة') : ''}${attCfg().cols.includes('disc') ? chk('disc', 'الانضباط') : ''}</div>` : ''}</div>` : ''}
-      <input class="att-note" data-ar="note" data-sid="${s.id}" maxlength="200" value="${esc(r.note)}" placeholder="ملاحظة (اختياري)"></div>`; }).join('')}</div>
+      <div class="att-nm"><b>${esc(s.name)}</b></div>
+      <div class="att-g" style="grid-template-columns:repeat(${here ? 1 + cl.length : 1},1fr)">
+        <select class="att-sel ${r.status}" data-ast="1" data-sid="${s.id}"><option value="present" ${r.status === 'present' ? 'selected' : ''}>✅ حاضر</option><option value="late" ${r.status === 'late' ? 'selected' : ''}>⏰ متأخر</option><option value="absent" ${r.status === 'absent' ? 'selected' : ''}>❌ غائب</option></select>
+        ${here ? cl.map(([f, l]) => `<button type="button" class="ac ${r[f] ? 'on' : ''}" data-act="att-chk" data-id="${s.id}" data-f="${f}">${r[f] ? '✔' : '○'} ${l}</button>`).join('') : ''}</div>
+      ${here ? `<div class="att-tm"><label>وصل <input type="time" data-ar="arrive" data-sid="${s.id}" value="${r.arrive || ''}"></label><label>انصرف <input type="time" data-ar="leave" data-sid="${s.id}" value="${r.leave || ''}"></label></div>` : ''}
+      <input class="att-note" data-ar="note" data-sid="${s.id}" maxlength="200" value="${esc(r.note)}" placeholder="ملاحظة (اختياري)">
+    </div>`; }).join('')}</div>
   <div class="att-bar noprint"><button class="btn gold" data-act="att-save">💾 حفظ التحضير</button>${a.saved ? '<button class="btn light auto" data-act="att-del" title="حذف تحضير هذا اليوم">🗑</button>' : ''}<button class="btn ghost auto" data-act="nav" data-id="attreports">🗂 الكشوف</button></div>` : `<div class="card">${empty('👥', 'لا يوجد طلاب')}</div>`}`;
 }
 
@@ -180,6 +181,7 @@ document.addEventListener('change', e => {
   const t = e.target, d = t.dataset || {};
   if (d.att) { const a = st.att; a[d.att] = t.value; if (d.att === 'date') { a.loadedFor = null; a.ready = false; } else attInit(); render(); }
   if (d.atr) { const r = st.atr; r[d.atr] = t.value; r.loadedKey = null; render(); }
+  if (d.ast && st.att && st.att.rows[+d.sid]) { acts['att-st'](d.sid, { dataset: { v: t.value } }); return; }
   if (d.ar && st.att && st.att.rows[+d.sid]) st.att.rows[+d.sid][d.ar] = t.value;
 });
 document.addEventListener('input', e => { const d = e.target.dataset || {}; if (d.ar && st.att && st.att.rows && st.att.rows[+d.sid]) st.att.rows[+d.sid][d.ar] = e.target.value; });
