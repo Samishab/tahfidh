@@ -662,3 +662,7 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .dl .pill{min-width:26px;height:22px;padding:0 6px;border-radius:11px;color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;text-shadow:0 1px 1px #0003}
 .dl .pill:last-child{color:#444;text-shadow:none}
 @media (min-width:700px){.hrow>.donutc{flex:0 0 150px!important;width:150px}.hrow>.card:last-child{flex:1 1 0!important}.hrow .topc .tc{flex:0 0 130px}}
+.hrow{align-items:stretch!important;gap:14px!important;margin-bottom:14px!important}
+.hrow>.card{margin:0!important;display:flex;flex-direction:column}.hrow>.donutc{justify-content:space-between}
+.hrow .dn{flex:1;justify-content:center}.hrow .dn svg{max-width:84px!important}
+.hrow .topc{flex:1;align-items:stretch;padding-bottom:4px}.hrow .topc .tc{align-content:center}
