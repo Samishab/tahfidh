@@ -439,7 +439,7 @@ function viewHome() {
   const wk = agg(inRange(a, b)), td = agg(tod);
   const absent = db.students.filter(s => !td.students.has(s.id));
   const top = db.students.map(s => ({ s, a: agg(inRange(a, b).filter(r => r.studentId === s.id)) }))
-    .filter(x => x.a.n).sort((x, y) => (y.a.h + y.a.r) - (x.a.h + x.a.r)).slice(0, 3);
+    .filter(x => x.a.n).sort((x, y) => (y.a.h + y.a.r) - (x.a.h + x.a.r)).slice(0, 12);
   const un = totalUnread();
   return `
   ${annCard()}<div class="stats hs">
@@ -452,10 +452,11 @@ function viewHome() {
   ${new Date().getDate() <= 7 ? `<div class="card" data-act="open-monthly" style="cursor:pointer;border:1.5px solid var(--gold)"><h3>📑 كشف شهر ${monthRange(-1).label} جاهز <span class="more">عرض ›</span></h3></div>` : ''}
   ${un ? `<div class="card" data-act="nav" data-id="messages" style="cursor:pointer"><h3>💬 لديك ${un} رسالة جديدة <span class="more">عرض ›</span></h3></div>` : ''}
   ${!db.students.length ? `<div class="card">${empty('👥', isMgr() ? 'ابدأ بإنشاء مدرسة ومعلم وطلاب من الإعدادات' : 'لم يُسند إليك طلاب بعد، تواصل مع المدير')}${isMgr() ? '<button class="btn block" data-act="nav" data-id="manage">⚙️ الذهاب للإعدادات</button>' : ''}</div>` : `
+  ${db.students.length ? todayDonut() : ''}
   <div class="card"><h3>🌟 الأكثر نشاطاً هذا الأسبوع</h3>
-    ${top.length ? `<div class="topc">${top.map(({ s, a: x }, i) => `<div class="tc" data-act="open-student" data-id="${s.id}"><i>${['🥇', '🥈', '🥉'][i]}</i><b>${esc(s.name)}</b><small>حفظ ${x.h} • مراجعة ${x.r}</small><small>${x.days.size} أيام</small></div>`).join('')}</div>` : empty('📭', 'لا يوجد نشاط هذا الأسبوع')}
+    ${top.length ? `<div class="topc">${top.map(({ s, a: x }, i) => `<div class="tc" data-act="open-student" data-id="${s.id}"><i>${['🥇', '🥈', '🥉'][i] || (i + 1)}</i><b>${esc(s.name)}</b><small>حفظ ${x.h} • مراجعة ${x.r}</small><small>${x.days.size} أيام</small></div>`).join('')}</div>` : empty('📭', 'لا يوجد نشاط هذا الأسبوع')}
   </div>
-  ${todayDonut()}`}
+  `}
   <div class="card"><h3>📋 تسميع اليوم</h3>
     ${tod.length ? recTable(tod, { who: true, filter: false }) : empty('📖', 'لا يوجد تسميع اليوم')}
   </div>`;

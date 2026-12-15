@@ -118,7 +118,7 @@ function todayDonut() {
   const seg = [[done, '#2e9b6a', 'سمّع'], [ab, '#e5594f', 'غائب'], [rest, '#d8ddd9', 'لم يسمّع']], R = 15.9155; let off = 25;
   const arcs = seg.filter(x => x[0]).map(([v, c]) => { const p = v * 100 / n, o = `<circle r="${R}" cx="21" cy="21" fill="none" stroke="${c}" stroke-width="6" stroke-dasharray="${p.toFixed(2)} ${(100 - p).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/>`; off -= p; return o; }).join('');
   return `<div class="card donutc" data-act="nav" data-id="today" style="cursor:pointer"><h3>🗓 طلاب اليوم <span class="more">عرض الكروت ›</span></h3>
-    <div class="dn"><svg viewBox="0 0 42 42" width="104" height="104"><circle r="${R}" cx="21" cy="21" fill="none" stroke="#eef1ee" stroke-width="6"/>${arcs}<text x="21" y="22.6" text-anchor="middle" font-size="8" font-weight="800" fill="#1b5e3b">${AD(done)}/${AD(n)}</text></svg>
+    <div class="dn"><svg viewBox="0 0 42 42" width="96" height="96"><circle r="${R}" cx="21" cy="21" fill="none" stroke="#eef1ee" stroke-width="6"/>${arcs}<text x="21" y="22.6" text-anchor="middle" font-size="8" font-weight="800" fill="#1b5e3b">${AD(done)}/${AD(n)}</text></svg>
     <div class="dl">${seg.map(([v, c, l]) => `<div><i style="background:${c}"></i>${l} <b>${AD(v)}</b></div>`).join('')}</div></div></div>`;
 }
 function viewToday() {
