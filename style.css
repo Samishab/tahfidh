@@ -619,3 +619,5 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .att-g .att-sel{border:1.5px solid var(--line);background:#fff;font-weight:600}.att-sel.present{border-color:var(--g2);color:var(--g2)}.att-sel.late{border-color:var(--gold);color:#8a6a00}.att-sel.absent{border-color:#e5594f;color:#c0392b;background:#fff4f3}
 .att-tm{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.att-tm label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut)}.att-tm input{flex:1;min-width:0;width:auto;height:34px;padding:0 6px;box-sizing:border-box}
 .att-note{margin-top:6px;height:34px;box-sizing:border-box;padding:0 10px}
+.as-t td.no,.as-t th.no{width:40px;padding-inline:2px;text-align:center}
+.as-t.dense{font-size:14px}.as-t.dense th{padding:3px 3px;font-size:14px}.as-t.dense th small{font-size:11px}.as-t.dense td{height:27px;padding:1px 3px}.as-t.dense .y,.as-t.dense .n{font-size:16px}.as-t.dense td.gr{font-size:14px}

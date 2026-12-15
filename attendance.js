@@ -130,8 +130,8 @@ function attWeekSheet(r, ws) {
     <div class="as-per">الفترة: ${DAYN[days[0].getDay()]} ${AD(days[0].getDate())}/${AD(days[0].getMonth() + 1)} إلى ${DAYN[days[days.length - 1].getDay()]} ${AD(days[days.length - 1].getDate())}/${AD(days[days.length - 1].getMonth() + 1)}</div>
     <div class="as-leg"><span>✅ حاضر</span><span>⏰ متأخر</span><span>❌ غائب</span></div>
     ${marked.length ? '' : '<p class="hint" style="text-align:center;margin:6px">لا يوجد تحضير مسجَّل لهذا الأسبوع.</p>'}
-    <table class="as-t"><thead><tr><th class="nm">اسم الطالب</th>${days.map(d => `<th>${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small></th>`).join('')}<th>الحضور</th><th>الغياب</th><th>النسبة</th><th>التقدير</th></tr></thead>
-    <tbody>${rows.map(x => `<tr><td class="nm">${esc(x.s.name)}</td>${days.map(d => `<td>${cell(x.s, d)}</td>`).join('')}<td>${AD(x.pr)}</td><td>${AD(x.ab)}</td><td>٪${AD(x.pct)}</td><td class="gr" style="background:${x.g[1]}">${x.g[0]}</td></tr>`).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
+    <table class="as-t ${rows.length > 14 ? 'dense' : ''}"><thead><tr><th class="no">م</th><th class="nm">اسم الطالب</th>${days.map(d => `<th>${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small></th>`).join('')}<th>الحضور</th><th>الغياب</th><th>النسبة</th><th>التقدير</th></tr></thead>
+    <tbody>${rows.map((x, i) => `<tr><td class="no">${AD(i + 1)}</td><td class="nm">${esc(x.s.name)}</td>${days.map(d => `<td>${cell(x.s, d)}</td>`).join('')}<td>${AD(x.pr)}</td><td>${AD(x.ab)}</td><td>٪${AD(x.pct)}</td><td class="gr" style="background:${x.g[1]}">${x.g[0]}</td></tr>`).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
 }
 function attDaySheet(r) {
   const list = attStudents(r.g), rs = (ATT.data[r.date] || []).filter(x => !r.ses || x.session === r.ses), by = Object.fromEntries(rs.map(x => [x.studentId, x]));
@@ -139,7 +139,7 @@ function attDaySheet(r) {
   const title = `قائمة الحضور والإنجاز اليومي${r.ses ? ' – ' + esc(r.ses) : ''}`;
   return `<div class="as">${sheetHead(orgName(r.g), title)}
     <div class="as-per">${DAYN[parse(r.date).getDay()]} ${AD(parse(r.date).getDate())}/${AD(parse(r.date).getMonth() + 1)}/${AD(parse(r.date).getFullYear())}</div>
-    <table class="as-t day"><thead><tr><th class="no"></th><th class="nm">اسم الطالب</th><th>الحضور</th><th>وقت الحضور</th><th>وقت الانصراف</th>${CL.map(([k, l]) => `<th>${l}</th>`).join('')}${hasScore ? '<th>الدرجة</th>' : ''}</tr></thead>
+    <table class="as-t day ${list.length > 14 ? 'dense' : ''}"><thead><tr><th class="no"></th><th class="nm">اسم الطالب</th><th>الحضور</th><th>وقت الحضور</th><th>وقت الانصراف</th>${CL.map(([k, l]) => `<th>${l}</th>`).join('')}${hasScore ? '<th>الدرجة</th>' : ''}</tr></thead>
     <tbody>${list.map((s, i) => { const x = by[s.id], dv = attDay(s.id, r.date, rs); if (!x || (x.status === 'absent' && dv === 'present')) return dv === 'present' ? `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${yn(true)}</td>${'<td>—</td>'.repeat(NC + (hasScore ? 1 : 0))}</tr>` : `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(NC + 1 + (hasScore ? 1 : 0))}</tr>`;
       const ab = x.status === 'absent', f = v => ab || v === null ? '<span class="d">—</span>' : yn(v);
       return `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${ab ? yn(false) : x.status === 'late' ? '<span class="y">⏰</span>' : yn(true)}</td><td>${ab ? '—' : tm(x.arrive)}</td><td>${ab ? '—' : tm(x.leave)}</td>${CL.map(([k]) => `<td>${f(x[k])}</td>`).join('')}${hasScore ? `<td>${x.score === null ? '—' : AD(x.score)}</td>` : ''}</tr>`; }).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
@@ -157,8 +157,8 @@ function recWeekSheet(r, ws) {
   return `<div class="as">${sheetHead(orgName(r.g), 'تقرير التسميع الأسبوعي')}
     <div class="as-per">الفترة: ${DAYN[days[0].getDay()]} ${AD(days[0].getDate())}/${AD(days[0].getMonth() + 1)} إلى ${DAYN[days[days.length - 1].getDay()]} ${AD(days[days.length - 1].getDate())}/${AD(days[days.length - 1].getMonth() + 1)}</div>
     <div class="as-leg"><span>✅ سمّع (والرقم عدد الصفحات)</span><span>— لم يسمّع</span></div>
-    <table class="as-t"><thead><tr><th class="nm">اسم الطالب</th>${days.map(d => `<th>${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small></th>`).join('')}<th>التسميعات</th><th>الآيات</th><th>الصفحات</th><th>التقدير</th></tr></thead>
-    <tbody>${rows.map(x => `<tr><td class="nm">${esc(x.s.name)}</td>${days.map(d => { const m = x.mine.filter(y => y.date === ymd(d)); return `<td>${m.length ? `<span class="y">✅</span><small class="pg">${AD(num(m.reduce((p, y) => p + rPages(y), 0)))}</small>` : '<span class="d">—</span>'}</td>`; }).join('')}<td>${AD(x.mine.length)}</td><td>${AD(x.ay)}</td><td>${AD(num(x.pg))}</td><td class="gr" style="background:${x.col}">${x.gName}</td></tr>`).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
+    <table class="as-t ${rows.length > 14 ? 'dense' : ''}"><thead><tr><th class="no">م</th><th class="nm">اسم الطالب</th>${days.map(d => `<th>${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small></th>`).join('')}<th>التسميعات</th><th>الآيات</th><th>الصفحات</th><th>التقدير</th></tr></thead>
+    <tbody>${rows.map((x, i) => `<tr><td class="no">${AD(i + 1)}</td><td class="nm">${esc(x.s.name)}</td>${days.map(d => { const m = x.mine.filter(y => y.date === ymd(d)); return `<td>${m.length ? `<span class="y">✅</span><small class="pg">${AD(num(m.reduce((p, y) => p + rPages(y), 0)))}</small>` : '<span class="d">—</span>'}</td>`; }).join('')}<td>${AD(x.mine.length)}</td><td>${AD(x.ay)}</td><td>${AD(num(x.pg))}</td><td class="gr" style="background:${x.col}">${x.gName}</td></tr>`).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
 }
 
 /* ---------- الأحداث ---------- */
