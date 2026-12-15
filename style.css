@@ -666,3 +666,8 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .hrow>.card{margin:0!important;display:flex;flex-direction:column}.hrow>.donutc{justify-content:space-between}
 .hrow .dn{flex:1;justify-content:center}.hrow .dn svg{max-width:84px!important}
 .hrow .topc{flex:1;align-items:stretch;padding-bottom:4px}.hrow .topc .tc{align-content:center}
+@media (min-width:960px){
+  .tabbar button.fab{transform:none!important;width:auto!important;order:0!important;margin:0!important;align-self:stretch}
+  .tabbar button.fab span{width:36px!important;height:36px!important;border-width:2px!important;box-shadow:0 3px 8px rgba(200,147,42,.4)!important}
+  .tabbar button.fab span::before{width:14px!important;height:3px!important}.tabbar button.fab span::after{width:3px!important;height:14px!important}
+}
