@@ -140,6 +140,15 @@ function isHafiz(array $s): bool {
 function ensureAtt(): void {
     q("CREATE TABLE IF NOT EXISTS attendance (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, student_id INT UNSIGNED NOT NULL, school_id INT UNSIGNED NULL, att_date DATE NOT NULL, session VARCHAR(40) NOT NULL DEFAULT '', status ENUM('present','absent','late') NOT NULL DEFAULT 'present', arrive CHAR(5) NULL, leave_t CHAR(5) NULL, lesson TINYINT(1) NULL, review TINYINT(1) NULL, disc TINYINT(1) NULL, score DECIMAL(4,1) NULL, note VARCHAR(200) NOT NULL DEFAULT '', created_by INT UNSIGNED NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uq_att (student_id, att_date, session), KEY d (att_date)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
+function ensureHq(): void {
+    q("CREATE TABLE IF NOT EXISTS halaqat (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, school_id INT UNSIGNED NOT NULL, name VARCHAR(80) NOT NULL, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, deleted_at DATETIME NULL, deleted_by INT UNSIGNED NULL, KEY s (school_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    q("CREATE TABLE IF NOT EXISTS att_cfg (school_id INT UNSIGNED NOT NULL PRIMARY KEY, cfg TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+function attCfg(int $school): array {
+    $d = ['days' => [0, 1, 2, 3, 4], 'grades' => [['min' => 100, 'label' => 'ممتاز'], ['min' => 80, 'label' => 'جيد جداً'], ['min' => 60, 'label' => 'جيد'], ['min' => 40, 'label' => 'مقبول'], ['min' => 0, 'label' => 'ضعيف']], 'cols' => ['lesson', 'review', 'disc'], 'arrive' => '', 'leave' => ''];
+    $j = $school ? q('SELECT cfg FROM att_cfg WHERE school_id=?', [$school])->fetchColumn() : null;
+    $c = $j ? json_decode($j, true) : null; return is_array($c) ? array_merge($d, $c) : $d;
+}
 function attOut(array $r): array {
     return ['studentId' => (int)$r['student_id'], 'date' => $r['att_date'], 'session' => $r['session'], 'status' => $r['status'], 'arrive' => $r['arrive'] ?? '', 'leave' => $r['leave_t'] ?? '',
         'lesson' => $r['lesson'] === null ? null : (int)$r['lesson'], 'review' => $r['review'] === null ? null : (int)$r['review'], 'disc' => $r['disc'] === null ? null : (int)$r['disc'],
@@ -648,6 +657,78 @@ try {
         q('UPDATE ext_ijazat SET deleted_at=NOW(), deleted_by=? WHERE id=?', [$u['id'], $id]);
         audit('ext_ijaza_delete', 'student:' . $sid, 'ext:' . $id);
         out(['ok' => true]);
+    }
+    case 'hq_list': {      // الحلقات وإعدادات التحضير لمدرسة الحساب
+        $u = need('admin', 'school_admin', 'teacher'); ensureHq();
+        $sid = $u['role'] === 'admin' ? (int)($_GET['school_id'] ?? 0) : (int)$u['school_id'];
+        $rows = $u['role'] === 'admin' && !$sid ? q('SELECT id,school_id,name FROM halaqat WHERE deleted_at IS NULL ORDER BY name')->fetchAll() : q('SELECT id,school_id,name FROM halaqat WHERE deleted_at IS NULL AND school_id=? ORDER BY name', [$sid])->fetchAll();
+        out(['halaqat' => array_map(fn($r) => ['id' => (int)$r['id'], 'schoolId' => (int)$r['school_id'], 'name' => $r['name']], $rows), 'cfg' => attCfg($sid)]);
+    }
+    case 'hq_save': {      // إنشاء حلقة أو إعادة تسميتها (والطلاب يتبعونها)
+        $u = need('admin', 'school_admin'); ensureHq(); $b = body();
+        $sid = $u['role'] === 'admin' ? (int)($b['school_id'] ?? 0) : (int)$u['school_id']; $id = (int)($b['id'] ?? 0);
+        $name = mb_substr(trim((string)($b['name'] ?? '')), 0, 80);
+        if ($name === '') fail('اسم الحلقة مطلوب');
+        if (!$sid || !q('SELECT 1 FROM schools WHERE id=?', [$sid])->fetchColumn()) fail('اختر المدرسة');
+        if (q('SELECT 1 FROM halaqat WHERE school_id=? AND name=? AND deleted_at IS NULL AND id<>?', [$sid, $name, $id])->fetchColumn()) fail('توجد حلقة بهذا الاسم');
+        if ($id) {
+            $old = q('SELECT * FROM halaqat WHERE id=? AND deleted_at IS NULL', [$id])->fetch();
+            if (!$old || !mgrOwns($u, $old['school_id'])) fail('غير مصرح', 403);
+            q('UPDATE halaqat SET name=? WHERE id=?', [$name, $id]);
+            q('UPDATE students SET grp=? WHERE school_id=? AND grp=?', [$name, $old['school_id'], $old['name']]);
+        } else { q('INSERT INTO halaqat (school_id,name,created_by) VALUES (?,?,?)', [$sid, $name, $u['id']]); $id = (int)db()->lastInsertId(); }
+        audit('halaqa_save', $name, 'halaqa:' . $id);
+        out(['ok' => true, 'id' => $id]);
+    }
+    case 'hq_assign': {    // تحديد طلاب الحلقة (من في القائمة ينتسبون، ومن خرج منها يُفرَّغ) + إضافة طلاب جدد بالأسماء
+        $u = need('admin', 'school_admin'); ensureHq(); $b = body(); $id = (int)($b['id'] ?? 0);
+        $h = q('SELECT * FROM halaqat WHERE id=? AND deleted_at IS NULL', [$id])->fetch();
+        if (!$h || !mgrOwns($u, $h['school_id'])) fail('غير مصرح', 403);
+        $sc = (int)$h['school_id']; $ids = array_values(array_unique(array_map('intval', is_array($b['studentIds'] ?? null) ? $b['studentIds'] : [])));
+        db()->beginTransaction();
+        try {
+            q('UPDATE students SET grp=? WHERE school_id=? AND grp=?' . ($ids ? ' AND id NOT IN (' . implode(',', $ids) . ')' : ''), ['', $sc, $h['name']]);
+            if ($ids) q('UPDATE students SET grp=? WHERE school_id=? AND id IN (' . implode(',', $ids) . ')', [$h['name'], $sc]);
+            $names = array_slice(array_values(array_filter(array_map(fn($x) => mb_substr(trim(preg_replace('/\s+/u', ' ', (string)$x)), 0, 120), is_array($b['newNames'] ?? null) ? $b['newNames'] : []))), 0, 100);
+            $tid = (int)($b['teacher_id'] ?? 0);
+            if (!$tid) $tid = (int)q("SELECT id FROM users WHERE school_id=? AND solo=1 AND role='school_admin' LIMIT 1", [$sc])->fetchColumn();
+            if ($tid && !q("SELECT 1 FROM users WHERE id=? AND school_id=? AND (role='teacher' OR role='school_admin')", [$tid, $sc])->fetchColumn()) fail('المعلم غير صحيح');
+            $mx = (int)q('SELECT max_students FROM schools WHERE id=?', [$sc])->fetchColumn(); $have = (int)q('SELECT COUNT(*) FROM students WHERE school_id=?', [$sc])->fetchColumn();
+            if ($names && $mx && $have + count($names) > $mx) fail('تجاوز الحد الأقصى المسموح من الطلاب (' . $mx . ')');
+            foreach ($names as $n) {
+                q("INSERT INTO students (name,school_id,teacher_id,grp,program) VALUES (?,?,?,?,'hifz')", [$n, $sc, $tid ?: null, $h['name']]);
+                if ($tid) q('INSERT INTO student_teacher (student_id,teacher_id) VALUES (?,?)', [(int)db()->lastInsertId(), $tid]);
+            }
+            db()->commit();
+        } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+        audit('halaqa_assign', $h['name'] . ' / ' . count($ids) . ' + ' . count($names), 'halaqa:' . $id);
+        out(['ok' => true, 'added' => count($names)]);
+    }
+    case 'hq_delete': {    // حذف حلقة: يبقى الطلاب بلا حلقة، والحلقة تبقى في قاعدة البيانات معلَّمة محذوفة
+        $u = need('admin', 'school_admin'); ensureHq(); $id = (int)(body()['id'] ?? 0);
+        $h = q('SELECT * FROM halaqat WHERE id=? AND deleted_at IS NULL', [$id])->fetch();
+        if (!$h || !mgrOwns($u, $h['school_id'])) fail('غير مصرح', 403);
+        q('UPDATE halaqat SET deleted_at=NOW(), deleted_by=? WHERE id=?', [$u['id'], $id]);
+        q('UPDATE students SET grp=? WHERE school_id=? AND grp=?', ['', $h['school_id'], $h['name']]);
+        audit('halaqa_delete', $h['name'], 'halaqa:' . $id);
+        out(['ok' => true]);
+    }
+    case 'att_cfg_save': { // أيام الدراسة وجدول التقديرات والأعمدة وأوقات الحضور الافتراضية
+        $u = need('admin', 'school_admin'); ensureHq(); $b = body();
+        $sid = $u['role'] === 'admin' ? (int)($b['school_id'] ?? 0) : (int)$u['school_id'];
+        if (!$sid || !q('SELECT 1 FROM schools WHERE id=?', [$sid])->fetchColumn()) fail('اختر المدرسة');
+        $days = array_values(array_unique(array_filter(array_map('intval', is_array($b['days'] ?? null) ? $b['days'] : []), fn($d) => $d >= 0 && $d <= 6))); sort($days);
+        if (!$days) fail('اختر يوماً دراسياً واحداً على الأقل');
+        $g = []; foreach (is_array($b['grades'] ?? null) ? array_slice($b['grades'], 0, 8) : [] as $x) {
+            $l = mb_substr(trim((string)($x['label'] ?? '')), 0, 20); if ($l === '') continue; $g[] = ['min' => max(0, min(100, (int)($x['min'] ?? 0))), 'label' => $l];
+        }
+        usort($g, fn($a, $c) => $c['min'] <=> $a['min']); if (!$g) fail('أضف تقديراً واحداً على الأقل'); $g[count($g) - 1]['min'] = 0;
+        $cols = array_values(array_intersect(['lesson', 'review', 'disc'], is_array($b['cols'] ?? null) ? $b['cols'] : []));
+        $tm = fn($v) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)$v) ? (string)$v : '';
+        $cfg = ['days' => $days, 'grades' => $g, 'cols' => $cols, 'arrive' => $tm($b['arrive'] ?? ''), 'leave' => $tm($b['leave'] ?? '')];
+        q('INSERT INTO att_cfg (school_id,cfg) VALUES (?,?) ON DUPLICATE KEY UPDATE cfg=VALUES(cfg)', [$sid, json_encode($cfg, JSON_UNESCAPED_UNICODE)]);
+        audit('att_cfg_save', 'school:' . $sid, 'att_cfg');
+        out(['ok' => true, 'cfg' => $cfg]);
     }
     case 'att_get': {      // سجلات التحضير لنطاق تاريخ (حتى 100 يوم) لطلاب الحساب
         $u = need('admin', 'school_admin', 'teacher', 'parent', 'student'); ensureAtt();

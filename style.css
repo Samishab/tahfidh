@@ -612,3 +612,4 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .tabbar .dkonly{display:none}
 @media (min-width:960px){.tabbar .dkonly{display:flex}}
 @media print{.rptwrap>.rpt.att{margin:0 auto!important;width:100%!important;max-width:100%!important}}
+.rwrow{display:flex;flex-wrap:wrap;gap:6px}.row.grow{align-items:center;margin-bottom:6px}

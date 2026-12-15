@@ -23,6 +23,7 @@ function settingsHub() {
       sec('myschool', '🕌', db.me.solo ? 'بيانات الحلقة' : 'بيانات المدرسة', 'الاسم والشعار'),
       !db.me.solo && sec('teacher', '👨‍🏫', 'المعلمون', cnt('teacher') + ' معلم ورواياتهم'),
       sec('parent', '👪', 'أولياء الأمور', cnt('parent') + ' حساب'),
+      sec('halaqat', '🕌', 'الحلقات', 'إنشاء الحلقات ونسب الطلاب'), sec('attcfg', '⚙️', 'إعدادات التحضير', 'الأيام والتقديرات'),
       setTile('nav', 'attendance', '✅', 'التحضير', 'حضور وغياب الطلاب'), setTile('nav', 'attreports', '🗂', 'كشوف الحلقة', 'حضور وتسميع للطباعة'),
       !db.me.solo && sec('requests', '📨', 'طلبات التسجيل', 'مراجعة وموافقة', db.requests.length),
       setTile('chat-cfg', '', '💬', 'صلاحيات المراسلة', 'من يراسل من')]);
@@ -59,14 +60,14 @@ function ijListSection() {
   return `<div class="card"><h3>📜 الإجازات الصادرة (${list.length})</h3>${list.length ? `<div class="tiles">${list.map(i => `<div class="tile plat" data-act="ij-open" data-id="${i.id}"><span>📜</span><div><b>${esc(i.student)}</b><small>${esc(i.title)} • ${esc(i.date)}${i.status === 'pending' ? ' • ⏳ بانتظار الاعتماد' : ''}</small></div></div>`).join('')}</div>` : empty('📜', 'لا توجد إجازات صادرة. تُصدر من صفحة الطالب الحافظ.')}</div>`;
 }
 
-const SEC_TITLES = { riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ' };
+const SEC_TITLES = { riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الحلقات', attcfg: 'إعدادات التحضير' };
 const OWN_SECS = ['riwayat', 'ijlist', 'profile'];
 
 function viewSettingsHub() {
   if (staff()) ijLoad();
   const k = st.sec;
   if (!k || (!OWN_SECS.includes(k) && !isMgr())) return settingsHub();
-  const body = k === 'riwayat' ? riwayatSection() : k === 'ijlist' ? ijListSection() : k === 'profile' ? profileSection() : manageSection();
+  const body = k === 'riwayat' ? riwayatSection() : k === 'ijlist' ? ijListSection() : k === 'profile' ? profileSection() : k === 'halaqat' ? halaqatSection() : k === 'attcfg' ? attCfgSection() : manageSection();
   return `<div class="sec-h"><button class="btn light sm auto" data-act="set-open" data-id="">→ الإعدادات</button><b>${SEC_TITLES[k] || ''}</b></div>${body}`;
 }
 

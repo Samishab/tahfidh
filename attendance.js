@@ -2,7 +2,17 @@
 
 const AD = n => String(n).replace('.', '٫').replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const DAYN = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-const attGrade = p => p >= 100 ? ['ممتاز', '#9ccf6b'] : p >= 80 ? ['جيد جداً', '#8cc4ee'] : p >= 60 ? ['جيد', '#f5d547'] : ['ضعيف', '#f06a60'];
+/* إعدادات التحضير (أيام الدراسة، التقديرات، الأعمدة، الأوقات) والحلقات — تُحمَّل من الخادم */
+const HQ = { list: [], cfg: null, loading: false };
+const CFG0 = { days: [0, 1, 2, 3, 4], grades: [{ min: 100, label: 'ممتاز' }, { min: 80, label: 'جيد جداً' }, { min: 60, label: 'جيد' }, { min: 40, label: 'مقبول' }, { min: 0, label: 'ضعيف' }], cols: ['lesson', 'review', 'disc'], arrive: '', leave: '' };
+const GCOL = ['#9ccf6b', '#8cc4ee', '#f5d547', '#f6b26b', '#f06a60', '#f06a60', '#f06a60', '#f06a60'];
+const attCfg = () => HQ.cfg || CFG0;
+function hqLoad(force) {
+  if ((HQ.cfg && !force) || HQ.loading || !staff()) return;
+  HQ.loading = true;
+  api('hq_list', null, isAdmin() && st.fs ? '&school_id=' + encodeURIComponent(st.fs) : '').then(r => { HQ.list = r.halaqat; HQ.cfg = r.cfg; HQ.loading = false; if (['attendance', 'attreports', 'settings'].includes(st.view)) render(); }).catch(() => { HQ.loading = false; HQ.cfg = CFG0; });
+}
+const attGrade = p => { const gs = attCfg().grades.slice().sort((a, b) => b.min - a.min); let i = gs.findIndex(g => p >= g.min); if (i < 0) i = gs.length - 1; return [gs[i].label, GCOL[Math.min(i, GCOL.length - 1)]]; };
 const ATT = { data: {}, loaded: {} };       // data[date] = [{...}]
 const attKey = (a, b) => a + '|' + b;
 
@@ -22,7 +32,7 @@ function attDay(sid, date, rows) {
 }
 const attRows = (date, ses) => (ATT.data[date] || []).filter(x => x.session === (ses || ''));
 const attSessions = () => [...new Set(Object.values(ATT.data).flat().map(x => x.session).filter(Boolean))];
-const attGroups = () => [...new Set(db.students.map(s => s.group).filter(Boolean))];
+const attGroups = () => [...new Set([...HQ.list.map(h => h.name), ...db.students.map(s => s.group)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
 const attStudents = g => db.students.filter(s => !g || s.group === g);
 // اسم الحلقة في رأس الكشف: المجموعة المختارة، وإلا مدرسة الطلاب المعروضين (لا أول مدرسة في القائمة)
 const orgName = g => {
@@ -36,7 +46,7 @@ const orgName = g => {
 };
 
 /* ---------- شاشة التحضير ---------- */
-function attBlank(s) { return { studentId: s.id, status: 'present', arrive: '', leave: '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
+function attBlank(s) { const c = attCfg(); return { studentId: s.id, status: 'present', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
 function attInit() {
   const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; a.g = a.g ?? '';
   const ex = Object.fromEntries(attRows(a.date, a.ses).map(x => [x.studentId, x]));
@@ -44,7 +54,7 @@ function attInit() {
   a.saved = attRows(a.date, a.ses).length > 0; a.ready = true;
 }
 function viewAttendance() {
-  const a = st.att = st.att || {}; a.date = a.date || today();
+  hqLoad(); const a = st.att = st.att || {}; a.date = a.date || today();
   if (!a.ready || a.loadedFor !== a.date) {
     if (!a.loading) { a.loading = true; attLoad(ymd(addDays(parse(a.date), -30)), a.date).then(() => { a.loading = false; a.loadedFor = a.date; attInit(); if (st.view === 'attendance') render(); }).catch(e => { a.loading = false; toast(e.message); }); }
     return `<div class="card">${empty('⏳', 'جارٍ تحميل التحضير...')}</div>`;
@@ -68,7 +78,7 @@ function viewAttendance() {
         <button type="button" class="${on('present')}" data-act="att-st" data-id="${s.id}" data-v="present">✅ حاضر</button><button type="button" class="${on('late')}" data-act="att-st" data-id="${s.id}" data-v="late">⏰ متأخر</button><button type="button" class="${on('absent')}" data-act="att-st" data-id="${s.id}" data-v="absent">❌ غائب</button></div></div>
       ${here ? `<div class="att-more"><label>وصل <input type="time" data-ar="arrive" data-sid="${s.id}" value="${r.arrive || ''}"></label><label>انصرف <input type="time" data-ar="leave" data-sid="${s.id}" value="${r.leave || ''}"></label>
         <label>الدرجة <input type="number" data-ar="score" data-sid="${s.id}" min="0" max="100" step="0.5" inputmode="decimal" value="${r.score}" placeholder="—"></label>
-        <div class="att-chk">${chk('lesson', 'الدرس')}${chk('review', 'المراجعة')}${chk('disc', 'الانضباط')}</div></div>` : ''}
+        ${attCfg().cols.length ? `<div class="att-chk">${attCfg().cols.includes('lesson') ? chk('lesson', 'الدرس') : ''}${attCfg().cols.includes('review') ? chk('review', 'المراجعة') : ''}${attCfg().cols.includes('disc') ? chk('disc', 'الانضباط') : ''}</div>` : ''}</div>` : ''}
       <input class="att-note" data-ar="note" data-sid="${s.id}" maxlength="200" value="${esc(r.note)}" placeholder="ملاحظة (اختياري)"></div>`; }).join('')}</div>
   <div class="att-bar noprint"><button class="btn gold" data-act="att-save">💾 حفظ التحضير</button>${a.saved ? '<button class="btn light auto" data-act="att-del" title="حذف تحضير هذا اليوم">🗑</button>' : ''}<button class="btn ghost auto" data-act="nav" data-id="attreports">🗂 الكشوف</button></div>` : `<div class="card">${empty('👥', 'لا يوجد طلاب')}</div>`}`;
 }
@@ -76,6 +86,7 @@ function viewAttendance() {
 /* ---------- الكشوف ---------- */
 const ATT_TABS = [['week', '✅ الحضور الأسبوعي'], ['day', '📋 الإنجاز اليومي'], ['rec', '📖 التسميع الأسبوعي']];
 function viewAttReports() {
+  hqLoad();
   const r = st.atr = st.atr || { tab: 'week', wo: 0, date: today(), ses: '', g: '' };
   const ws = addDays(weekStart(new Date()), r.wo * 7), we = addDays(ws, 6);
   const from = r.tab === 'day' ? r.date : ymd(ws), to = r.tab === 'day' ? r.date : ymd(we);
@@ -94,6 +105,7 @@ function attReportBar(r, ws, we) {
       <div><label class="f">الحصة</label><input data-atr="ses" list="attses2" value="${esc(r.ses)}" placeholder="الكل"><datalist id="attses2">${ses.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div></div>`
       : `<div class="nav-period"><button data-act="atr-wk" data-id="-1">›</button><div>${fmtS(ws)} – ${fmtS(we)}<small>${r.wo === 0 ? 'هذا الأسبوع' : r.wo === -1 ? 'الأسبوع الماضي' : 'أسبوع سابق'}</small></div><button data-act="atr-wk" data-id="1" ${r.wo >= 0 ? 'disabled' : ''}>‹</button></div>`}
     ${attGroups().length ? `<div style="margin-top:8px"><select data-atr="g"><option value="">كل الحلقات</option>${attGroups().map(g => `<option ${r.g === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>` : ''}
+    ${r.tab !== 'day' ? `<div style="margin-top:8px"><select data-atr="sort"><option value="name" ${!r.sort || r.sort === 'name' ? 'selected' : ''}>الترتيب: حسب الاسم</option><option value="top" ${r.sort === 'top' ? 'selected' : ''}>الأعلى نسبة أولاً</option><option value="low" ${r.sort === 'low' ? 'selected' : ''}>الأقل نسبة أولاً</option><option value="abs" ${r.sort === 'abs' ? 'selected' : ''}>الأكثر غياباً أولاً</option></select></div>` : ''}
     <div class="row" style="margin-top:10px"><button class="btn gold" data-act="print">🖨 طباعة / PDF</button><button class="btn ghost auto" data-act="atr-csv">⬇ Excel</button><button class="btn ghost auto" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn light auto" data-act="nav" data-id="home">رجوع</button></div>
     <p class="hint" style="margin:8px 0 0">الورقة بحجم A4 أفقي. اختر «حفظ بتنسيق PDF» من نافذة الطباعة.</p></div>`;
 }
@@ -102,14 +114,15 @@ const sheetFoot = name => `<div class="as-head foot"><i></i><b>إدارة ${esc(
 const yn = (ok) => ok ? '<span class="y">✅</span>' : '<span class="n">❌</span>';
 
 function weekDays(ws, hasData) {      // الأحد–الخميس افتراضياً + أي يوم فيه بيانات
-  const out = []; for (let i = 0; i < 7; i++) { const d = addDays(ws, i), dow = d.getDay(); if (dow !== 5 && dow !== 6 || hasData(ymd(d))) out.push(d); } return out;
+  const out = [], on = attCfg().days; for (let i = 0; i < 7; i++) { const d = addDays(ws, i); if (on.includes(d.getDay()) || hasData(ymd(d))) out.push(d); } return out.length ? out : [ws];
 }
 function attWeekSheet(r, ws) {
   const list = attStudents(r.g), all = Object.keys(ATT.data).filter(d => d >= ymd(ws) && d <= ymd(addDays(ws, 6)));
   const any = d => list.some(s => attDay(s.id, d) !== '');
   const days = weekDays(ws, any), marked = days.filter(d => any(ymd(d)));
   const cell = (s, d) => { const v = attDay(s.id, ymd(d)); return v === 'present' ? yn(true) : v === 'late' ? '<span class="y">⏰</span>' : v === 'absent' ? yn(false) : '<span class="d">—</span>'; };
-  const rows = list.map(s => { const vs = marked.map(d => attDay(s.id, ymd(d))), pr = vs.filter(v => v === 'present' || v === 'late').length, ab = vs.filter(v => v === 'absent').length, tot = pr + ab, pct = tot ? Math.round(pr * 100 / tot) : 0; return { s, pr, ab, pct, g: tot ? attGrade(pct) : ['—', '#eee'] }; });
+  const rows0 = list.map(s => { const vs = marked.map(d => attDay(s.id, ymd(d))), pr = vs.filter(v => v === 'present' || v === 'late').length, ab = vs.filter(v => v === 'absent').length, tot = pr + ab, pct = tot ? Math.round(pr * 100 / tot) : 0; return { s, pr, ab, pct, g: tot ? attGrade(pct) : ['—', '#eee'] }; }), so = r.sort || 'name';
+  const rows = so === 'name' ? rows0 : rows0.slice().sort((a, b) => so === 'top' ? b.pct - a.pct || a.ab - b.ab : so === 'low' ? a.pct - b.pct || b.ab - a.ab : b.ab - a.ab || a.pct - b.pct);
   return `<div class="as">${sheetHead(orgName(r.g), 'تقرير الحضور والغياب الأسبوعي')}
     <div class="as-per">الفترة: ${DAYN[days[0].getDay()]} ${AD(days[0].getDate())}/${AD(days[0].getMonth() + 1)} إلى ${DAYN[days[days.length - 1].getDay()]} ${AD(days[days.length - 1].getDate())}/${AD(days[days.length - 1].getMonth() + 1)}</div>
     <div class="as-leg"><span>✅ حاضر</span><span>⏰ متأخر</span><span>❌ غائب</span></div>
@@ -119,14 +132,14 @@ function attWeekSheet(r, ws) {
 }
 function attDaySheet(r) {
   const list = attStudents(r.g), rs = (ATT.data[r.date] || []).filter(x => !r.ses || x.session === r.ses), by = Object.fromEntries(rs.map(x => [x.studentId, x]));
-  const tm = t => { if (!t) return '—'; const [h, m] = String(t).split(':'); return AD((+h % 12 || 12) + ':' + m); },  hasScore = rs.some(x => x.score !== null);
+  const tm = t => { if (!t) return '—'; const [h, m] = String(t).split(':'); return AD((+h % 12 || 12) + ':' + m); },  hasScore = rs.some(x => x.score !== null), CL = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(c => attCfg().cols.includes(c[0])), NC = 5 - 3 + CL.length;
   const title = `قائمة الحضور والإنجاز اليومي${r.ses ? ' – ' + esc(r.ses) : ''}`;
   return `<div class="as">${sheetHead(orgName(r.g), title)}
     <div class="as-per">${DAYN[parse(r.date).getDay()]} ${AD(parse(r.date).getDate())}/${AD(parse(r.date).getMonth() + 1)}/${AD(parse(r.date).getFullYear())}</div>
-    <table class="as-t day"><thead><tr><th class="no"></th><th class="nm">اسم الطالب</th><th>الحضور</th><th>وقت الحضور</th><th>وقت الانصراف</th><th>الدرس</th><th>المراجعة</th><th>الانضباط</th>${hasScore ? '<th>الدرجة</th>' : ''}</tr></thead>
-    <tbody>${list.map((s, i) => { const x = by[s.id], dv = attDay(s.id, r.date, rs); if (!x || (x.status === 'absent' && dv === 'present')) return dv === 'present' ? `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${yn(true)}</td>${'<td>—</td>'.repeat(hasScore ? 6 : 5)}</tr>` : `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(hasScore ? 7 : 6)}</tr>`;
+    <table class="as-t day"><thead><tr><th class="no"></th><th class="nm">اسم الطالب</th><th>الحضور</th><th>وقت الحضور</th><th>وقت الانصراف</th>${CL.map(([k, l]) => `<th>${l}</th>`).join('')}${hasScore ? '<th>الدرجة</th>' : ''}</tr></thead>
+    <tbody>${list.map((s, i) => { const x = by[s.id], dv = attDay(s.id, r.date, rs); if (!x || (x.status === 'absent' && dv === 'present')) return dv === 'present' ? `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${yn(true)}</td>${'<td>—</td>'.repeat(NC + (hasScore ? 1 : 0))}</tr>` : `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(NC + 1 + (hasScore ? 1 : 0))}</tr>`;
       const ab = x.status === 'absent', f = v => ab || v === null ? '<span class="d">—</span>' : yn(v);
-      return `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${ab ? yn(false) : x.status === 'late' ? '<span class="y">⏰</span>' : yn(true)}</td><td>${ab ? '—' : tm(x.arrive)}</td><td>${ab ? '—' : tm(x.leave)}</td><td>${f(x.lesson)}</td><td>${f(x.review)}</td><td>${f(x.disc)}</td>${hasScore ? `<td>${x.score === null ? '—' : AD(x.score)}</td>` : ''}</tr>`; }).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
+      return `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${ab ? yn(false) : x.status === 'late' ? '<span class="y">⏰</span>' : yn(true)}</td><td>${ab ? '—' : tm(x.arrive)}</td><td>${ab ? '—' : tm(x.leave)}</td>${CL.map(([k]) => `<td>${f(x[k])}</td>`).join('')}${hasScore ? `<td>${x.score === null ? '—' : AD(x.score)}</td>` : ''}</tr>`; }).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
 }
 function recWeekSheet(r, ws) {
   const list = attStudents(r.g), a = ymd(ws), b = ymd(addDays(ws, 6));
@@ -147,7 +160,7 @@ function recWeekSheet(r, ws) {
 
 /* ---------- الأحداث ---------- */
 Object.assign(acts, {
-  'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } } render(); },
+  'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const c = attCfg(); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
   'att-chk': (id, el) => { const r = st.att.rows[+id], f = el.dataset.f; r[f] = r[f] ? 0 : 1; render(); },
   'att-all': () => { Object.values(st.att.rows).forEach(r => { r.status = 'present'; }); render(); },
   'att-save': async () => {
@@ -197,3 +210,54 @@ function attCard(s) {
     <div class="shd-st" style="grid-template-columns:repeat(4,1fr)"><div><b>${pr}</b><span>حضر</span></div><div><b>${ab}</b><span>غاب</span></div><div><b>${lt}</b><span>تأخر</span></div><div><b style="font-size:16px;color:#111;background:${g[1]};border-radius:8px;display:block;margin:0 4px">${pct}٪ ${g[0]}</b><span>النسبة</span></div></div>
     <div class="adots">${ds.slice(-30).map(dot).join('')}</div></div>`;
 }
+
+/* ---------- إدارة الحلقات وإعدادات التحضير (الإعدادات) ---------- */
+function halaqatSection() {
+  hqLoad(); if (!HQ.cfg) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`;
+  const n = h => db.students.filter(s => s.group === h.name).length, free = db.students.filter(s => !HQ.list.some(h => h.name === s.group)).length;
+  return `<div class="card"><h3>🕌 الحلقات</h3><p class="hint" style="margin:0 0 10px">أنشئ حلقة ثم انسب إليها طلابها. يظهر للمعلم طلاب الحلقة في التحضير والكشوف.</p>
+    <form id="hqnew" class="row"><input name="name" maxlength="80" placeholder="اسم الحلقة الجديدة، مثال: حلقة نعيم بن مسعود" required><button class="btn gold auto">＋ إضافة</button></form></div>
+  ${HQ.list.length ? `<div class="tiles">${HQ.list.map(h => `<div class="tile plat"><span>🕌</span><div><b>${esc(h.name)}</b><small>${n(h)} طالب</small></div>
+    <button class="btn gold sm auto" data-act="hq-stu" data-id="${h.id}">👥 الطلاب</button><button class="btn light sm auto" data-act="hq-ren" data-id="${h.id}" title="تغيير الاسم">✏️</button><button class="btn light sm auto" data-act="hq-del" data-id="${h.id}" title="حذف الحلقة">🗑</button></div>`).join('')}</div>` : `<div class="card">${empty('🕌', 'لا توجد حلقات بعد')}</div>`}
+  ${free ? `<p class="hint">يوجد ${free} طالب بلا حلقة.</p>` : ''}`;
+}
+function attCfgSection() {
+  hqLoad(); if (!HQ.cfg) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`;
+  const c = attCfg(), gs = c.grades.slice().sort((a, b) => b.min - a.min);
+  return `<form id="attcfg" class="card gap"><h3>⚙️ إعدادات التحضير والكشوف</h3>
+    <div><label class="f">أيام الدراسة</label><div class="rwrow">${[0, 1, 2, 3, 4, 5, 6].map(d => `<label class="rwchip"><input type="checkbox" name="day" value="${d}" ${c.days.includes(d) ? 'checked' : ''}><span>${DAYN[d]}</span></label>`).join('')}</div></div>
+    <div><label class="f">أعمدة الإنجاز المعروضة</label><div class="rwrow">${[['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].map(([k, l]) => `<label class="rwchip"><input type="checkbox" name="col" value="${k}" ${c.cols.includes(k) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><p class="hint" style="margin:4px 0 0">هذه الأعمدة للعرض والتوثيق ولا تدخل في حساب التقدير حالياً.</p></div>
+    <div class="row"><div><label class="f">وقت الحضور التلقائي</label><input type="time" name="arrive" value="${c.arrive}"></div><div><label class="f">وقت الانصراف التلقائي</label><input type="time" name="leave" value="${c.leave}"></div></div>
+    <p class="hint" style="margin:0">يُكتبان تلقائياً لمن يُحضَّر، ويمكن تعديلهما لكل طالب. اتركهما فارغين لعدم الكتابة.</p>
+    <div><label class="f">التقدير حسب نسبة الحضور</label><p class="hint" style="margin:0 0 6px">مثال: مع خمسة أيام دراسة، ٥ أيام = ١٠٠٪ ممتاز، و٤ = ٨٠٪ جيد جداً، و٣ = ٦٠٪ جيد، ويومان = ٤٠٪ مقبول، وأقل من ذلك ضعيف.</p>
+      <div id="gradesbox">${gs.map((g, i) => `<div class="row grow"><input name="gl" maxlength="20" value="${esc(g.label)}" style="flex:2"><label style="flex:1;display:flex;gap:6px;align-items:center">من <input name="gm" type="number" min="0" max="100" value="${g.min}" ${i === gs.length - 1 ? 'readonly' : ''} style="width:70px">٪</label>${i === gs.length - 1 ? '' : '<button type="button" class="btn light sm auto" data-act="cfg-grade-del">✕</button>'}</div>`).join('')}</div>
+      <button type="button" class="btn light sm" data-act="cfg-grade-add" style="margin-top:6px">＋ تقدير</button></div>
+    <button class="btn gold">💾 حفظ الإعدادات</button></form>`;
+}
+Object.assign(acts, {
+  'cfg-grade-add': () => { const b = $('#gradesbox'), last = b.lastElementChild; const d = document.createElement('div'); d.className = 'row grow'; d.innerHTML = '<input name="gl" maxlength="20" placeholder="التقدير" style="flex:2"><label style="flex:1;display:flex;gap:6px;align-items:center">من <input name="gm" type="number" min="0" max="100" value="50" style="width:70px">٪</label><button type="button" class="btn light sm auto" data-act="cfg-grade-del">✕</button>'; b.insertBefore(d, last); },
+  'cfg-grade-del': (id, el) => { if ($('#gradesbox').children.length > 1) el.closest('.row').remove(); },
+  'hq-ren': async id => { const h = HQ.list.find(x => x.id === +id), n = prompt('اسم الحلقة', h.name); if (!n || !n.trim() || n.trim() === h.name) return; try { await api('hq_save', { id: h.id, name: n.trim() }); await refresh(); HQ.cfg = null; hqLoad(); toast('تم ✔'); } catch (e) { toast(e.message); } },
+  'hq-del': async id => { const h = HQ.list.find(x => x.id === +id); if (!confirm(`حذف «${h.name}»؟ يبقى طلابها بلا حلقة ولا يُحذف أي طالب.`)) return; try { await api('hq_delete', { id: h.id }); await refresh(); HQ.cfg = null; hqLoad(); toast('تم الحذف'); } catch (e) { toast(e.message); } },
+  'hq-stu': id => {
+    const h = HQ.list.find(x => x.id === +id), list = db.students.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    modal(`<h2>👥 طلاب ${esc(h.name)}</h2><input id="hqq" placeholder="بحث..." style="margin-bottom:8px">
+      <div id="hqlist" style="max-height:38vh;overflow:auto">${list.map(s => `<label class="rwchip" style="display:flex;margin:3px 0" data-n="${esc(s.name)}"><input type="checkbox" value="${s.id}" ${s.group === h.name ? 'checked' : ''}><span style="flex:1">${esc(s.name)}${s.group && s.group !== h.name ? ` <small class="hint">(${esc(s.group)})</small>` : ''}</span></label>`).join('') || '<p class="hint">لا يوجد طلاب بعد، أضفهم بالأسماء أدناه.</p>'}</div>
+      <label class="f" style="margin-top:10px">إضافة طلاب جدد (اسم في كل سطر)</label><textarea id="hqnames" rows="4" placeholder="محمد أحمد&#10;خالد علي"></textarea>
+      <button class="btn gold block" data-act="hq-stu-save" data-id="${h.id}" style="margin-top:8px">💾 حفظ</button><button class="btn light block" data-act="close" style="margin-top:6px">إلغاء</button>`);
+    $('#hqq').oninput = e => { const q = e.target.value.trim(); document.querySelectorAll('#hqlist label').forEach(l => { l.style.display = !q || l.dataset.n.includes(q) ? '' : 'none'; }); };
+  },
+  'hq-stu-save': async id => {
+    const ids = [...document.querySelectorAll('#hqlist input:checked')].map(i => +i.value), names = $('#hqnames').value.split('\n').map(x => x.trim()).filter(Boolean);
+    try { const r = await api('hq_assign', { id: +id, studentIds: ids, newNames: names }); closeModal(); await refresh(); toast(r.added ? `تم، وأُضيف ${r.added} طالب ✔` : 'تم الحفظ ✔'); render(); } catch (e) { toast(e.message); }
+  },
+});
+document.addEventListener('submit', async e => {
+  const f = e.target;
+  if (f.id === 'hqnew') { e.preventDefault(); e.stopPropagation(); try { await api('hq_save', { name: f.name.value }); HQ.cfg = null; hqLoad(); toast('تمت إضافة الحلقة ✔'); } catch (er) { toast(er.message); } }
+  if (f.id === 'attcfg') {
+    e.preventDefault(); e.stopPropagation();
+    const grades = [...f.querySelectorAll('#gradesbox .row')].map(r => ({ label: r.querySelector('[name=gl]').value, min: +r.querySelector('[name=gm]').value }));
+    try { const r = await api('att_cfg_save', { days: [...f.querySelectorAll('[name=day]:checked')].map(i => +i.value), cols: [...f.querySelectorAll('[name=col]:checked')].map(i => i.value), arrive: f.arrive.value, leave: f.leave.value, grades }); HQ.cfg = r.cfg; ATT.stu = {}; toast('تم حفظ الإعدادات ✔'); render(); } catch (er) { toast(er.message); }
+  }
+});
