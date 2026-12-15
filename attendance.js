@@ -33,10 +33,11 @@ function attDay(sid, date, rows) {
 const attRows = (date, ses) => (ATT.data[date] || []).filter(x => x.session === (ses || ''));
 const attSessions = () => [...new Set(Object.values(ATT.data).flat().map(x => x.session).filter(Boolean))];
 const attGroups = () => [...new Set([...HQ.list.map(h => h.name), ...db.students.map(s => s.group)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
-const attStudents = g => db.students.filter(s => !g || s.group === g);
+const NOG = '__none';           // الطلاب الأفراد: بلا حلقة
+const attStudents = g => db.students.filter(s => !g || (g === NOG ? !s.group : s.group === g));
 // اسم الحلقة في رأس الكشف: المجموعة المختارة، وإلا مدرسة الطلاب المعروضين (لا أول مدرسة في القائمة)
 const orgName = g => {
-  if (g) return g;
+  if (g && g !== NOG) return g;
   const sc = id => (db.schools.find(x => x.id === +id) || (db.school && db.school.id === +id ? db.school : null) || {}).name;
   if (st.fs && sc(st.fs)) return sc(st.fs);                       // المدرسة المختارة في التصفية (حتى لو لا طلاب فيها)
   const ids = [...new Set(attStudents('').map(s => s.school_id))];
@@ -48,13 +49,13 @@ const orgName = g => {
 /* ---------- شاشة التحضير ---------- */
 function attBlank(s) { const c = attCfg(); return { studentId: s.id, status: 'present', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
 function attInit() {
-  const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; a.g = a.g ?? '';
+  const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; if (a.g === undefined) a.g = HQ.list.length === 1 ? HQ.list[0].name : '';
   const ex = Object.fromEntries(attRows(a.date, a.ses).map(x => [x.studentId, x]));
   a.rows = Object.fromEntries(attStudents(a.g).map(s => [s.id, ex[s.id] ? { ...attBlank(s), ...ex[s.id], score: ex[s.id].score ?? '' } : attBlank(s)]));
   a.saved = attRows(a.date, a.ses).length > 0; a.ready = true;
 }
 function viewAttendance() {
-  hqLoad(); const a = st.att = st.att || {}; a.date = a.date || today();
+  hqLoad(); if (!HQ.cfg) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`; const a = st.att = st.att || {}; a.date = a.date || today();
   if (!a.ready || a.loadedFor !== a.date) {
     if (!a.loading) { a.loading = true; attLoad(ymd(addDays(parse(a.date), -30)), a.date).then(() => { a.loading = false; a.loadedFor = a.date; attInit(); if (st.view === 'attendance') render(); }).catch(e => { a.loading = false; toast(e.message); }); }
     return `<div class="card">${empty('⏳', 'جارٍ تحميل التحضير...')}</div>`;
@@ -66,7 +67,8 @@ function viewAttendance() {
   <div class="card att-top">
     <div class="row"><div><label class="f">التاريخ</label><input type="date" data-att="date" value="${a.date}" max="${today()}"></div>
       <div><label class="f">الحصة <span class="hint">(اختياري)</span></label><input data-att="ses" list="attses" maxlength="40" value="${esc(a.ses)}" placeholder="مثال: العصر"><datalist id="attses">${ses.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
-      ${attGroups().length ? `<div><label class="f">الحلقة</label><select data-att="g"><option value="">الكل</option>${attGroups().map(g => `<option ${a.g === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>` : ''}</div>
+      </div>
+    ${attGroups().length ? `<div class="gchips">${[['', 'الكل', db.students.length], ...attGroups().map(g => [g, g, attStudents(g).length]), ...(attStudents(NOG).length && attGroups().length ? [[NOG, 'الطلاب الأفراد', attStudents(NOG).length]] : [])].map(([k, l, n]) => `<button type="button" class="${a.g === k ? 'on' : ''}" data-act="att-g" data-id="${esc(k)}">${esc(l)} <small>${n}</small></button>`).join('')}</div>` : ''}
     <div class="att-sum"><span class="p">✅ حاضر <b>${cnt('present')}</b></span><span class="l">⏰ متأخر <b>${cnt('late')}</b></span><span class="a">❌ غائب <b>${cnt('absent')}</b></span>
       <button class="btn light sm auto" data-act="att-all">الكل حاضر</button></div>
     ${a.saved ? '<p class="hint" style="margin:6px 0 0">✔ يوجد تحضير محفوظ لهذا اليوم — يمكنك تعديله ثم حفظه.</p>' : ''}
@@ -104,7 +106,7 @@ function attReportBar(r, ws, we) {
     ${r.tab === 'day' ? `<div class="row"><div><label class="f">اليوم</label><input type="date" data-atr="date" value="${r.date}" max="${today()}"></div>
       <div><label class="f">الحصة</label><input data-atr="ses" list="attses2" value="${esc(r.ses)}" placeholder="الكل"><datalist id="attses2">${ses.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div></div>`
       : `<div class="nav-period"><button data-act="atr-wk" data-id="-1">›</button><div>${fmtS(ws)} – ${fmtS(we)}<small>${r.wo === 0 ? 'هذا الأسبوع' : r.wo === -1 ? 'الأسبوع الماضي' : 'أسبوع سابق'}</small></div><button data-act="atr-wk" data-id="1" ${r.wo >= 0 ? 'disabled' : ''}>‹</button></div>`}
-    ${attGroups().length ? `<div style="margin-top:8px"><select data-atr="g"><option value="">كل الحلقات</option>${attGroups().map(g => `<option ${r.g === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>` : ''}
+    ${attGroups().length ? `<div style="margin-top:8px"><select data-atr="g"><option value="">كل الحلقات</option>${attGroups().map(g => `<option ${r.g === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}${attStudents(NOG).length && attGroups().length ? `<option value="${NOG}" ${r.g === NOG ? 'selected' : ''}>الطلاب الأفراد</option>` : ''}</select></div>` : ''}
     ${r.tab !== 'day' ? `<div style="margin-top:8px"><select data-atr="sort"><option value="name" ${!r.sort || r.sort === 'name' ? 'selected' : ''}>الترتيب: حسب الاسم</option><option value="top" ${r.sort === 'top' ? 'selected' : ''}>الأعلى نسبة أولاً</option><option value="low" ${r.sort === 'low' ? 'selected' : ''}>الأقل نسبة أولاً</option><option value="abs" ${r.sort === 'abs' ? 'selected' : ''}>الأكثر غياباً أولاً</option></select></div>` : ''}
     <div class="row" style="margin-top:10px"><button class="btn gold" data-act="print">🖨 طباعة / PDF</button><button class="btn ghost auto" data-act="atr-csv">⬇ Excel</button><button class="btn ghost auto" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn light auto" data-act="nav" data-id="home">رجوع</button></div>
     <p class="hint" style="margin:8px 0 0">الورقة بحجم A4 أفقي. اختر «حفظ بتنسيق PDF» من نافذة الطباعة.</p></div>`;
@@ -160,6 +162,7 @@ function recWeekSheet(r, ws) {
 
 /* ---------- الأحداث ---------- */
 Object.assign(acts, {
+  'att-g': id => { st.att.g = id; attInit(); render(); },
   'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const c = attCfg(); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
   'att-chk': (id, el) => { const r = st.att.rows[+id], f = el.dataset.f; r[f] = r[f] ? 0 : 1; render(); },
   'att-all': () => { Object.values(st.att.rows).forEach(r => { r.status = 'present'; }); render(); },
