@@ -1076,7 +1076,7 @@ const acts = {
     document.title = v === 'attreports' ? 'كشف الحلقة' : v === 'statement' ? `كشف التسميع - ${(student(st.sid) || {}).name}` : v === 'monthly' ? `الكشف الشهري - ${monthRange(st.mo).label}` : v === 'cert' ? `شهادة ${(db.certs.find(c => c.id === st.cid) || {}).student || ''}` : `تقرير ${(student(st.sid) || {}).name || ""} - ${monthRange(st.ro).label}`;
     if (v === 'statement') { sty.textContent = '@page{size:A4;margin:10mm 0 16mm;@bottom-center{content:"صفحة " counter(page) " من " counter(pages);font:11px Tahoma,sans-serif;color:#6b7d75}}.rpt.flow{min-height:0!important}'; document.head.appendChild(sty); }
     if (v === 'ijaza') { sty.textContent = document.querySelector('.ijl') ? '@page{size:A4 landscape;margin:0}' : '@page{size:A4;margin:0}'; document.head.appendChild(sty); }
-    if (v === 'attreports') { const rp = $('#rpt'), z = rp ? Math.min(1, 720 / Math.max(1, rp.scrollHeight)) : 1; sty.textContent = '@page{size:A4 landscape;margin:7mm}' + (z < 1 ? `.rpt.att{zoom:${z.toFixed(3)}}` : ''); document.head.appendChild(sty); document.title = 'كشف الحلقة'; }
+    if (v === 'attreports') { const pt = st.atr && st.atr.tab === 'week', rp = $('#rpt'), z = rp ? Math.min(1, (pt ? 1020 : 720) / Math.max(1, rp.scrollHeight)) : 1; sty.textContent = (pt ? '@page{size:A4;margin:7mm}' : '@page{size:A4 landscape;margin:7mm}') + (z < 1 ? `.rpt.att{zoom:${z.toFixed(3)}}` : ''); document.head.appendChild(sty); document.title = 'كشف الحلقة'; }
     if (v === 'cert') { sty.textContent = '@page{size:A4 landscape;margin:0}'; document.head.appendChild(sty); }
     window.print(); setTimeout(() => { document.title = t; sty.remove(); }, 800);
   },

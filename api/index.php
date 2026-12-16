@@ -155,6 +155,12 @@ function hqCfgMap(array $hs): array|object {
     $m = []; foreach (q('SELECT halaqa_id,cfg FROM att_cfg_h WHERE halaqa_id IN (' . implode(',', $ids) . ')')->fetchAll() as $r) { $c = json_decode($r['cfg'], true); if (is_array($c)) $m[(int)$r['halaqa_id']] = $c; }
     return $m ?: (object)[];
 }
+function ensureOff(): void {
+    q("CREATE TABLE IF NOT EXISTS att_off (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, school_id INT UNSIGNED NOT NULL, att_date DATE NOT NULL, scope VARCHAR(8) NOT NULL, halaqa_id INT UNSIGNED NULL, student_id INT UNSIGNED NULL, reason VARCHAR(200) NOT NULL DEFAULT '', grp VARCHAR(24) NOT NULL DEFAULT '', created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, deleted_at DATETIME NULL, deleted_by INT UNSIGNED NULL, KEY k (school_id, att_date), KEY g (grp)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+function offOut(array $r): array {
+    return ['id' => (int)$r['id'], 'date' => $r['att_date'], 'scope' => $r['scope'], 'halaqaId' => $r['halaqa_id'] ? (int)$r['halaqa_id'] : null, 'studentId' => $r['student_id'] ? (int)$r['student_id'] : null, 'reason' => $r['reason'], 'grp' => $r['grp'], 'schoolId' => (int)$r['school_id']];
+}
 function attOut(array $r): array {
     return ['studentId' => (int)$r['student_id'], 'date' => $r['att_date'], 'session' => $r['session'], 'status' => $r['status'], 'arrive' => $r['arrive'] ?? '', 'leave' => $r['leave_t'] ?? '',
         'lesson' => $r['lesson'] === null ? null : (int)$r['lesson'], 'review' => $r['review'] === null ? null : (int)$r['review'], 'disc' => $r['disc'] === null ? null : (int)$r['disc'],
@@ -760,12 +766,47 @@ try {
         audit('att_cfg_save', 'school:' . $sid, 'att_cfg');
         out(['ok' => true, 'cfg' => $cfg]);
     }
+    case 'att_off_save': {  // يوم/أيام إجازة: للجميع أو لحلقة أو لطالب، مع سبب يظهر في الكشف
+        $u = need('admin', 'school_admin', 'teacher'); ensureAtt(); ensureOff(); ensureHq(); $b = body();
+        $d1 = validDate($b['date'] ?? null); $d2 = validDate($b['date_to'] ?? null) ?: $d1; if (!$d1 || $d2 < $d1 || (strtotime($d2) - strtotime($d1)) > 59 * 86400) fail('التاريخ غير صحيح (حتى ٦٠ يوماً)');
+        $scope = in_array($b['scope'] ?? '', ['all', 'halaqa', 'student'], true) ? $b['scope'] : 'all'; $reason = mb_substr(trim((string)($b['reason'] ?? '')), 0, 200); if ($reason === '') $reason = 'إجازة';
+        $sc = $u['role'] === 'admin' ? (int)($b['school_id'] ?? 0) : (int)$u['school_id']; $hid = null; $sid = null; $targets = [];
+        if ($scope === 'student') { $sid = (int)($b['student_id'] ?? 0); $s = q('SELECT school_id FROM students WHERE id=?', [$sid])->fetch(); if (!$s || !canSee($u, $sid)) fail('طالب غير صحيح', 403); $sc = (int)$s['school_id']; $targets = [$sid]; }
+        if (!$sc || !q('SELECT 1 FROM schools WHERE id=?', [$sc])->fetchColumn()) fail('اختر المدرسة');
+        if ($scope === 'halaqa') { $hid = (int)($b['halaqa_id'] ?? 0); $h = q('SELECT * FROM halaqat WHERE id=? AND school_id=? AND deleted_at IS NULL', [$hid, $sc])->fetch(); if (!$h) fail('حلقة غير صحيحة', 403);
+            if ($u['role'] === 'teacher') { [$w, $p] = scope($u, 'id'); $targets = array_map('intval', q("SELECT id FROM students WHERE school_id=? AND grp=? AND $w", [$sc, $h['name'], ...$p])->fetchAll(PDO::FETCH_COLUMN)); if (!$targets) fail('لا طلاب لك في هذه الحلقة'); } }
+        if ($scope === 'all' && $u['role'] === 'teacher') { [$w, $p] = scope($u, 'id'); $targets = array_map('intval', q("SELECT id FROM students WHERE school_id=? AND $w", [$sc, ...$p])->fetchAll(PDO::FETCH_COLUMN)); if (!$targets) fail('لا طلاب لديك'); }
+        $grp = bin2hex(random_bytes(6)); $n = 0;
+        db()->beginTransaction();
+        try {
+            for ($t = strtotime($d1); $t <= strtotime($d2); $t += 86400) {
+                $dt = date('Y-m-d', $t);
+                if ($targets && $scope !== 'student') { foreach ($targets as $x) { q("INSERT INTO att_off (school_id,att_date,scope,student_id,reason,grp,created_by) VALUES (?,?,'student',?,?,?,?)", [$sc, $dt, $x, $reason, $grp, $u['id']]); $n++; } }
+                else { q('INSERT INTO att_off (school_id,att_date,scope,halaqa_id,student_id,reason,grp,created_by) VALUES (?,?,?,?,?,?,?,?)', [$sc, $dt, $scope, $hid, $sid, $reason, $grp, $u['id']]); $n++; }
+            }
+            db()->commit();
+        } catch (Throwable $e) { if (db()->inTransaction()) db()->rollBack(); throw $e; }
+        audit('att_off_save', $scope . ' ' . $d1 . ($d2 !== $d1 ? '..' . $d2 : '') . ' ' . $reason, 'att_off');
+        out(['ok' => true, 'n' => $n]);
+    }
+    case 'att_off_delete': { // حذف إجازة (كل ما أُنشئ معها بنفس الحفظ في ذلك اليوم)
+        $u = need('admin', 'school_admin', 'teacher'); ensureOff(); $b = body(); $grp = (string)($b['grp'] ?? ''); $date = validDate($b['date'] ?? null);
+        if ($grp === '' || !$date) fail('بيانات غير صحيحة');
+        $rows = q('SELECT * FROM att_off WHERE grp=? AND att_date=? AND deleted_at IS NULL', [$grp, $date])->fetchAll();
+        if (!$rows) fail('غير موجود', 404);
+        foreach ($rows as $r) if (!mgrOwns($u, $r['school_id']) || ($u['role'] === 'teacher' && (int)$r['created_by'] !== (int)$u['id'])) fail('غير مصرح', 403);
+        q('UPDATE att_off SET deleted_at=NOW(), deleted_by=? WHERE grp=? AND att_date=? AND deleted_at IS NULL', [$u['id'], $grp, $date]);
+        audit('att_off_delete', $date, 'att_off');
+        out(['ok' => true]);
+    }
     case 'att_get': {      // سجلات التحضير لنطاق تاريخ (حتى 100 يوم) لطلاب الحساب
         $u = need('admin', 'school_admin', 'teacher', 'parent', 'student'); ensureAtt();
         $f = validDate($_GET['from'] ?? null); $t = validDate($_GET['to'] ?? null);
         if (!$f || !$t || $t < $f || (strtotime($t) - strtotime($f)) > 100 * 86400) fail('نطاق التاريخ غير صحيح');
         [$w, $p2] = scope($u, 'student_id');
-        out(['rows' => array_map('attOut', q("SELECT * FROM attendance WHERE att_date BETWEEN ? AND ? AND $w ORDER BY att_date, session, student_id", [$f, $t, ...$p2])->fetchAll())]);
+        ensureOff(); [$w3, $p3] = scope($u, 'id');
+        $offs = q("SELECT * FROM att_off WHERE deleted_at IS NULL AND att_date BETWEEN ? AND ? AND school_id IN (SELECT DISTINCT school_id FROM students WHERE $w3) AND (scope<>'student' OR student_id IN (SELECT id FROM students WHERE $w3)) ORDER BY att_date, id", [$f, $t, ...$p3, ...$p3])->fetchAll();
+        out(['rows' => array_map('attOut', q("SELECT * FROM attendance WHERE att_date BETWEEN ? AND ? AND $w ORDER BY att_date, session, student_id", [$f, $t, ...$p2])->fetchAll()), 'offs' => array_map('offOut', $offs)]);
     }
     case 'att_save': {     // حفظ تحضير يوم/حصة لعدة طلاب
         $u = need('admin', 'school_admin', 'teacher'); ensureAtt(); $b = body();

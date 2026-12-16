@@ -13,21 +13,30 @@ function hqLoad(force) {
   api('hq_list', null, isAdmin() && st.fs ? '&school_id=' + encodeURIComponent(st.fs) : '').then(r => { HQ.list = r.halaqat; HQ.cfg = r.cfg; HQ.hcfg = r.hcfg || {}; HQ.loading = false; render(); }).catch(() => { HQ.loading = false; HQ.cfg = CFG0; render(); });
 }
 const attGrade = (p, g) => { const gs = attCfg(g).grades.slice().sort((a, b) => b.min - a.min); let i = gs.findIndex(g => p >= g.min); if (i < 0) i = gs.length - 1; return [gs[i].label, GCOL[Math.min(i, GCOL.length - 1)]]; };
-const ATT = { data: {}, loaded: {} };       // data[date] = [{...}]
+const ATT = { data: {}, loaded: {}, off: {} };       // data[date] = [{...}]
 const attKey = (a, b) => a + '|' + b;
 
 async function attLoad(from, to, force) {
   const k = attKey(from, to); if (ATT.loaded[k] && !force) return;
   const r = await api('att_get', null, `&from=${from}&to=${to}`);
-  for (let d = parse(from); ymd(d) <= to; d = addDays(d, 1)) ATT.data[ymd(d)] = [];
+  for (let d = parse(from); ymd(d) <= to; d = addDays(d, 1)) { ATT.data[ymd(d)] = []; ATT.off[ymd(d)] = []; }
   r.rows.forEach(x => (ATT.data[x.date] = ATT.data[x.date] || []).push(x));
+  (r.offs || []).forEach(x => (ATT.off[x.date] = ATT.off[x.date] || []).push(x));
   ATT.loaded[k] = true;
+}
+// هل الطالب في إجازة في هذا اليوم؟ (للجميع / لحلقته / له وحده) — يرجع السبب أو null
+function offOf(sid, date) {
+  const s = db.students.find(x => x.id === sid); if (!s) return null;
+  const h = HQ.list.find(x => x.name === s.group);
+  const o = (ATT.off[date] || []).find(x => x.studentId === sid || (x.scope === 'all' && (!x.schoolId || +x.schoolId === +s.school_id)) || (x.scope === 'halaqa' && h && x.halaqaId === h.id));
+  return o ? o.reason : null;
 }
 // حالة الطالب في يوم: اليوم الذي سمّع فيه (حفظ/مراجعة/قراءة) يُعدّ حضوراً ولو لم يُحضَّر
 function attDay(sid, date, rows) {
   const rs = (rows || ATT.data[date] || []).filter(x => x.studentId === sid && x.date === date);
   if (rs.some(x => x.status !== 'absent')) return rs.every(x => x.status === 'present') ? 'present' : 'late';
   if (db.records.some(r => r.studentId === sid && r.date === date)) return 'present';
+  if (offOf(sid, date) !== null) return 'off';
   return rs.length ? 'absent' : '';
 }
 const attRows = (date, ses) => (ATT.data[date] || []).filter(x => x.session === (ses || ''));
@@ -62,7 +71,7 @@ function viewAttendance() {
     if (!a.loading) { a.loading = true; attLoad(ymd(addDays(parse(a.date), -30)), a.date).then(() => { a.loading = false; a.loadedFor = a.date; attInit(); if (st.view === 'attendance') render(); }).catch(e => { a.loading = false; toast(e.message); }); }
     return `<div class="card">${empty('⏳', 'جارٍ تحميل التحضير...')}</div>`;
   }
-  const list = attStudents(a.g), rows = list.map(s => a.rows[s.id]).filter(Boolean);
+  const list = attStudents(a.g), rows = list.filter(s => offOf(s.id, a.date) === null).map(s => a.rows[s.id]).filter(Boolean), offN = list.length - rows.length, offWhy = [...new Set(list.map(s => offOf(s.id, a.date)).filter(x => x !== null))];
   const cnt = k => rows.filter(r => r.status === k).length;
   const ses = attSessions();
   return `
@@ -72,10 +81,11 @@ function viewAttendance() {
       </div>
     ${attGroups().length ? `<div class="gchips">${[['', 'الكل', db.students.length], ...attGroups().map(g => [g, g, attStudents(g).length]), ...(attStudents(NOG).length && attGroups().length ? [[NOG, 'الطلاب الأفراد', attStudents(NOG).length]] : [])].map(([k, l, n]) => `<button type="button" class="${a.g === k ? 'on' : ''}" data-act="att-g" data-id="${esc(k)}">${esc(l)} <small>${n}</small></button>`).join('')}</div>` : ''}
     <div class="att-sum"><span class="p">✅ حاضر <b>${cnt('present')}</b></span><span class="l">⏰ متأخر <b>${cnt('late')}</b></span><span class="a">❌ غائب <b>${cnt('absent')}</b></span>
-      <button class="btn light sm auto" data-act="att-all">الكل حاضر</button></div>
+      <button class="btn light sm auto" data-act="att-all">الكل حاضر</button><button class="btn light sm auto" data-act="off-open">🌴 إجازة</button></div>
+    ${offN ? `<p class="hint" style="margin:8px 0 0;color:#8a6200">🌴 إجازة (${offN} طالب): ${esc(offWhy.join('، '))} — لا يُحتسبون في حضور هذا اليوم.</p>` : ''}
     ${a.saved ? '<p class="hint" style="margin:6px 0 0">✔ يوجد تحضير محفوظ لهذا اليوم — يمكنك تعديله ثم حفظه.</p>' : ''}
   </div>
-  ${rows.length ? `<div class="att-list">${list.map(s => { const r = a.rows[s.id]; if (!r) return '';
+  ${list.length ? `<div class="att-list">${list.map(s => { const r = a.rows[s.id]; if (!r) return ''; const ow = offOf(s.id, a.date); if (ow !== null) return `<div class="att-row off"><div class="att-nm"><b>${esc(s.name)}</b></div><div class="hint" style="text-align:center">🌴 ${esc(ow)}</div></div>`;
     const c = attCfg(a.g), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status !== 'absent';
     return `<div class="att-row ${r.status}" data-sid="${s.id}">
       <div class="att-nm"><b>${esc(s.name)}</b></div>
@@ -85,34 +95,42 @@ function viewAttendance() {
       ${here ? `<div class="att-tm"><label>وصل <input type="time" data-ar="arrive" data-sid="${s.id}" value="${r.arrive || ''}"></label><label>انصرف <input type="time" data-ar="leave" data-sid="${s.id}" value="${r.leave || ''}"></label></div>` : ''}
       <input class="att-note" data-ar="note" data-sid="${s.id}" maxlength="200" value="${esc(r.note)}" placeholder="ملاحظة (اختياري)">
     </div>`; }).join('')}</div>
-  <div class="att-bar noprint"><button class="btn gold" data-act="att-save">💾 حفظ التحضير</button>${a.saved ? '<button class="btn light auto" data-act="att-del" title="حذف تحضير هذا اليوم">🗑</button>' : ''}<button class="btn ghost auto" data-act="nav" data-id="attreports">🗂 الكشوف</button></div>` : `<div class="card">${empty('👥', 'لا يوجد طلاب')}</div>`}`;
+  <div class="att-bar noprint"><button class="btn gold" data-act="att-save" ${rows.length ? '' : 'disabled'}>💾 حفظ التحضير</button>${a.saved ? '<button class="btn light auto" data-act="att-del" title="حذف تحضير هذا اليوم">🗑</button>' : ''}<button class="btn ghost auto" data-act="nav" data-id="attreports">🗂 الكشوف</button></div>` : `<div class="card">${empty('👥', 'لا يوجد طلاب')}</div>`}`;
 }
 
 /* ---------- الكشوف ---------- */
 const ATT_TABS = [['week', '✅ الحضور الأسبوعي'], ['day', '📋 الإنجاز اليومي'], ['rec', '📖 التسميع الأسبوعي']];
+const MON = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function atrRange(r) {
+  if (r.tab === 'week' && r.per === 'm') { const n = new Date(); const a = new Date(n.getFullYear(), n.getMonth() + (r.mo || 0), 1), b = new Date(a.getFullYear(), a.getMonth() + 1, 0); return { a, b, m: true }; }
+  const ws = addDays(weekStart(new Date()), r.wo * 7); return { a: ws, b: addDays(ws, 6), m: false };
+}
 function viewAttReports() {
   hqLoad();
-  const r = st.atr = st.atr || { tab: 'week', wo: 0, date: today(), ses: '', g: lsGet('tahfidh_atr_g', '') };
-  const ws = addDays(weekStart(new Date()), r.wo * 7), we = addDays(ws, 6);
+  const r = st.atr = st.atr || { tab: 'week', wo: 0, mo: 0, per: 'w', date: today(), ses: '', g: lsGet('tahfidh_atr_g', '') };
+  const R = atrRange(r), ws = R.a, we = R.b;
   const from = r.tab === 'day' ? r.date : ymd(ws), to = r.tab === 'day' ? r.date : ymd(we);
   if (r.tab !== 'rec' && r.loadedKey !== from + to) {
     if (!r.loading) { r.loading = true; attLoad(from, to).then(() => { r.loading = false; r.loadedKey = from + to; if (st.view === 'attreports') render(); }).catch(e => { r.loading = false; toast(e.message); }); }
     return attReportBar(r, ws, we) + `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`;
   }
-  const sheet = r.tab === 'week' ? attWeekSheet(r, ws) : r.tab === 'day' ? attDaySheet(r) : recWeekSheet(r, ws);
-  return attReportBar(r, ws, we) + `<div class="rptwrap" id="rptwrap"><div class="rpt att flow" id="rpt" data-w="1123">${sheet}</div></div>`;
+  const sheet = r.tab === 'week' ? attPerSheet(r, ws, we, R.m) : r.tab === 'day' ? attDaySheet(r) : recWeekSheet(r, addDays(weekStart(new Date()), r.wo * 7));
+  const pt = r.tab === 'week';
+  return attReportBar(r, ws, we) + `<div class="rptwrap" id="rptwrap"><div class="rpt att flow ${pt ? 'pt' : ''}" id="rpt" data-w="${pt ? 794 : 1123}" style="width:${pt ? 794 : 1123}px">${sheet}</div></div>`;
 }
 function attReportBar(r, ws, we) {
-  const ses = attSessions();
+  const ses = attSessions(), mo = r.tab === 'week' && r.per === 'm';
   return `<div class="card noprint">
     <div class="seg" style="margin-bottom:10px">${ATT_TABS.map(([k, l]) => `<button class="${r.tab === k ? 'on' : ''}" data-act="atr-tab" data-id="${k}">${l}</button>`).join('')}</div>
+    ${r.tab === 'week' ? `<div class="seg" style="margin-bottom:10px"><button class="${!mo ? 'on' : ''}" data-act="atr-per" data-id="w">أسبوعي</button><button class="${mo ? 'on' : ''}" data-act="atr-per" data-id="m">شهري</button></div>` : ''}
     ${r.tab === 'day' ? `<div class="row"><div><label class="f">اليوم</label><input type="date" data-atr="date" value="${r.date}" max="${today()}"></div>
       <div><label class="f">الحصة</label><input data-atr="ses" list="attses2" value="${esc(r.ses)}" placeholder="الكل"><datalist id="attses2">${ses.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div></div>`
+      : mo ? `<div class="nav-period"><button data-act="atr-mo" data-id="-1">›</button><div>${MON[ws.getMonth()]} ${ws.getFullYear()}<small>${(r.mo || 0) === 0 ? 'هذا الشهر' : 'شهر سابق'}</small></div><button data-act="atr-mo" data-id="1" ${(r.mo || 0) >= 0 ? 'disabled' : ''}>‹</button></div>`
       : `<div class="nav-period"><button data-act="atr-wk" data-id="-1">›</button><div>${fmtS(ws)} – ${fmtS(we)}<small>${r.wo === 0 ? 'هذا الأسبوع' : r.wo === -1 ? 'الأسبوع الماضي' : 'أسبوع سابق'}</small></div><button data-act="atr-wk" data-id="1" ${r.wo >= 0 ? 'disabled' : ''}>‹</button></div>`}
     ${attGroups().length ? `<div style="margin-top:8px"><select data-atr="g"><option value="">كل الحلقات</option>${attGroups().map(g => `<option ${r.g === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}${attStudents(NOG).length && attGroups().length ? `<option value="${NOG}" ${r.g === NOG ? 'selected' : ''}>الطلاب الأفراد</option>` : ''}</select></div>` : ''}
     ${r.tab !== 'day' ? `<div style="margin-top:8px"><select data-atr="sort"><option value="name" ${!r.sort || r.sort === 'name' ? 'selected' : ''}>الترتيب: حسب الاسم</option><option value="top" ${r.sort === 'top' ? 'selected' : ''}>الأعلى نسبة أولاً</option><option value="low" ${r.sort === 'low' ? 'selected' : ''}>الأقل نسبة أولاً</option><option value="abs" ${r.sort === 'abs' ? 'selected' : ''}>الأكثر غياباً أولاً</option></select></div>` : ''}
     <div class="bgrid" style="margin-top:10px"><button class="btn gold" data-act="print">🖨 طباعة</button><button class="btn ghost" data-act="atr-csv">⬇ Excel</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn light" data-act="nav" data-id="home">رجوع</button></div>
-    <p class="hint" style="margin:8px 0 0">الورقة بحجم A4 أفقي. اختر «حفظ بتنسيق PDF» من نافذة الطباعة.</p></div>`;
+    <p class="hint" style="margin:8px 0 0">الورقة بحجم A4 ${r.tab === 'week' ? 'طولي' : 'أفقي'}، وتتسع لصفحة واحدة. اختر «حفظ بتنسيق PDF» من نافذة الطباعة.</p></div>`;
 }
 const sheetHead = (name, title) => `<div class="as-head"><i></i><b>${esc(name)}</b><i></i></div><div class="as-title">${title}</div>`;
 const sheetFoot = name => `<div class="as-head foot"><i></i><b>إدارة ${esc(name)}</b><i></i></div>`;
@@ -121,20 +139,33 @@ const yn = (ok) => ok ? '<span class="y">✅</span>' : '<span class="n">❌</spa
 function weekDays(ws, hasData, g) {      // الأحد–الخميس افتراضياً + أي يوم فيه بيانات
   const out = [], on = attCfg(g).days; for (let i = 0; i < 7; i++) { const d = addDays(ws, i); if (on.includes(d.getDay()) || hasData(ymd(d))) out.push(d); } return out.length ? out : [ws];
 }
-function attWeekSheet(r, ws) {
-  const list = attStudents(r.g), all = Object.keys(ATT.data).filter(d => d >= ymd(ws) && d <= ymd(addDays(ws, 6)));
-  const any = d => list.some(s => attDay(s.id, d) !== '');
-  const days = weekDays(ws, any, r.g), marked = days.filter(d => any(ymd(d)));
-  const study = Math.max(1, days.filter(d => attCfg(r.g).days.includes(d.getDay())).length);   // الدرجة من أيام الدراسة كاملة، والأيام التي لم تُحضَّر تُحسب غياباً
-  const cell = (s, d) => { const v = attDay(s.id, ymd(d)); return v === 'present' ? yn(true) : v === 'late' ? '<span class="y">⏰</span>' : v === 'absent' ? yn(false) : '<span class="d">—</span>'; };
-  const rows0 = list.map(s => { const vs = marked.map(d => attDay(s.id, ymd(d))), pr = vs.filter(v => v === 'present' || v === 'late').length, pct = Math.min(100, Math.round(pr * 100 / study)), ab = Math.max(0, study - pr); return { s, pr, ab, pct, g: marked.length ? attGrade(pct, r.g) : ['—', '#eee'] }; }), so = r.sort || 'name';
-  const rows = so === 'name' ? rows0 : rows0.slice().sort((a, b) => so === 'top' ? b.pct - a.pct || a.ab - b.ab : so === 'low' ? a.pct - b.pct || b.ab - a.ab : b.ab - a.ab || a.pct - b.pct);
-  return `<div class="as">${sheetHead(orgName(r.g), 'تقرير الحضور والغياب الأسبوعي')}
-    <div class="as-per">الفترة: ${DAYN[days[0].getDay()]} ${AD(days[0].getDate())}/${AD(days[0].getMonth() + 1)} إلى ${DAYN[days[days.length - 1].getDay()]} ${AD(days[days.length - 1].getDate())}/${AD(days[days.length - 1].getMonth() + 1)}</div>
-    <div class="as-leg"><span>✅ حاضر</span><span>⏰ متأخر</span><span>❌ غائب</span></div>
-    ${marked.length ? '' : '<p class="hint" style="text-align:center;margin:6px">لا يوجد تحضير مسجَّل لهذا الأسبوع.</p>'}
-    <table class="as-t ${rows.length > 14 ? 'dense' : ''}"><thead><tr><th class="no">م</th><th class="nm">اسم الطالب</th>${days.map(d => `<th>${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small></th>`).join('')}<th>الحضور</th><th>الغياب</th><th>النسبة</th><th>التقدير</th></tr></thead>
-    <tbody>${rows.map((x, i) => `<tr><td class="no">${AD(i + 1)}</td><td class="nm">${esc(x.s.name)}</td>${days.map(d => `<td>${cell(x.s, d)}</td>`).join('')}<td>${AD(x.pr)}</td><td>${AD(x.ab)}</td><td>٪${AD(x.pct)}</td><td class="gr" style="background:${x.g[1]}">${x.g[0]}</td></tr>`).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
+function attPerSheet(r, a, b, mo) {
+  const list = attStudents(r.g), B = ymd(b), dates = []; for (let d = a; ymd(d) <= B; d = addDays(d, 1)) dates.push(d);
+  const studyOn = (s, d) => attCfg(s.group).days.includes(d.getDay()), V = (s, d) => attDay(s.id, ymd(d));
+  const hasData = d => list.some(s => { const v = V(s, d); return v !== '' && v !== 'off'; });
+  const cols0 = dates.filter(d => list.some(s => studyOn(s, d)) || hasData(d)), cols = cols0.length ? cols0 : [a];
+  const cell = v => v === 'present' ? yn(true) : v === 'late' ? '<span class="y">⏰</span>' : v === 'absent' ? yn(false) : v === 'off' ? '<span class="y">🌴</span>' : '<span class="d">—</span>';
+  const rows0 = list.map(s => {
+    const vs = cols.map(d => V(s, d)), pr = vs.filter(v => v === 'present' || v === 'late').length, study = dates.filter(d => studyOn(s, d) && V(s, d) !== 'off').length;
+    const pct = study ? Math.min(100, Math.round(pr * 100 / study)) : null;
+    return { s, vs, pr, ab: Math.max(0, study - pr), pct: pct ?? -1, txt: pct === null ? '—' : '٪' + AD(pct), g: pct === null ? ['—', '#eee'] : attGrade(pct, s.group) };
+  }), so = r.sort || 'name';
+  const rows = so === 'name' ? rows0 : rows0.slice().sort((x, y) => so === 'top' ? y.pct - x.pct || x.ab - y.ab : so === 'low' ? x.pct - y.pct || y.ab - x.ab : y.ab - x.ab || x.pct - y.pct);
+  // ملاحظات الإجازات في الفترة
+  const lbl = {}, notes = [];
+  dates.forEach(d => (ATT.off[ymd(d)] || []).forEach(o => {
+    const s = db.students.find(x => x.id === o.studentId), h = HQ.list.find(x => x.id === o.halaqaId);
+    const rel = o.scope === 'all' ? list.some(x => +x.school_id === +o.schoolId || !o.schoolId) : o.scope === 'halaqa' ? h && list.some(x => x.group === h.name) : list.some(x => x.id === o.studentId);
+    if (!rel) return; const k = ymd(d) + '|' + o.grp + '|' + o.reason; (lbl[k] = lbl[k] || { d, reason: o.reason, sc: o.scope, h, names: [] }).names.push(s ? s.name : '');
+  }));
+  Object.values(lbl).forEach(x => notes.push(`🌴 ${DAYN[x.d.getDay()]} ${AD(x.d.getDate())}/${AD(x.d.getMonth() + 1)}: ${esc(x.reason)} <small>(${x.sc === 'all' ? 'للجميع' : x.sc === 'halaqa' && x.h ? esc(x.h.name) : x.names.length > 2 ? AD(x.names.length) + ' طلاب' : esc(x.names.join('، '))})</small>`));
+  const dh = d => mo ? `${AD(d.getDate())}` : `${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small>`, f = d => `${DAYN[d.getDay()]} ${AD(d.getDate())}/${AD(d.getMonth() + 1)}`;
+  return `<div class="as">${sheetHead(orgName(r.g), mo ? 'تقرير الحضور والغياب الشهري' : 'تقرير الحضور والغياب الأسبوعي')}
+    <div class="as-per">${mo ? `شهر ${MON[a.getMonth()]} ${AD(a.getFullYear())}` : `الفترة: ${f(cols[0])} إلى ${f(cols[cols.length - 1])}`}</div>
+    <div class="as-leg"><span>✅ حاضر</span><span>⏰ متأخر</span><span>❌ غائب</span><span>🌴 إجازة</span></div>
+    <table class="as-t ${rows.length > 14 ? 'dense' : ''} ${mo ? 'mo' : ''}"><thead><tr><th class="no">م</th><th class="nm">اسم الطالب</th>${cols.map(d => `<th>${dh(d)}</th>`).join('')}<th>الحضور</th><th>الغياب</th><th>النسبة</th><th>التقدير</th></tr></thead>
+    <tbody>${rows.map((x, i) => `<tr><td class="no">${AD(i + 1)}</td><td class="nm">${esc(x.s.name)}</td>${x.vs.map(v => `<td>${cell(v)}</td>`).join('')}<td>${AD(x.pr)}</td><td>${AD(x.ab)}</td><td>${x.txt}</td><td class="gr" style="background:${x.g[1]}">${x.g[0]}</td></tr>`).join('')}</tbody></table>
+    ${notes.length ? `<div class="as-notes">${notes.map(n => `<div>${n}</div>`).join('')}</div>` : ''}${sheetFoot(orgName(r.g))}</div>`;
 }
 function attDaySheet(r) {
   const list = attStudents(r.g), rs = (ATT.data[r.date] || []).filter(x => !r.ses || x.session === r.ses), by = Object.fromEntries(rs.map(x => [x.studentId, x]));
@@ -170,14 +201,18 @@ Object.assign(acts, {
   'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const c = attCfg(st.att.g); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
   'att-chk': (id, el) => { const r = st.att.rows[+id], f = el.dataset.f; r[f] = r[f] ? 0 : 1; render(); },
   'att-all': () => { Object.values(st.att.rows).forEach(r => { r.status = 'present'; }); render(); },
+  'off-open': () => offModal(),
   'att-save': async () => {
-    const a = st.att, rows = Object.values(a.rows).map(r => ({ ...r, score: r.score === '' ? null : r.score }));
+    const a = st.att, rows = Object.values(a.rows).filter(r => offOf(r.studentId, a.date) === null).map(r => ({ ...r, score: r.score === '' ? null : r.score }));
+    if (!rows.length) return toast('لا طلاب للتحضير في هذا اليوم (إجازة)');
     await api('att_save', { date: a.date, session: a.ses, rows });
     ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses).concat(rows.map(r => ({ ...r, date: a.date, session: a.ses, leave: r.leave })));
     ATT.stu = {}; a.saved = true; a.loadedFor = null; toast('تم حفظ التحضير ✔'); render();
   },
   'att-del': async () => { const a = st.att; if (!confirmDel('حذف تحضير هذا اليوم؟ يبقى محفوظاً في المحذوفات.')) return; await api('att_delete', { date: a.date, session: a.ses }); ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses); a.loadedFor = null; a.ready = false; toast('تم الحذف'); render(); },
   'atr-tab': id => { st.atr.tab = id; render(); },
+  'atr-per': id => { st.atr.per = id; st.atr.loadedKey = null; render(); },
+  'atr-mo': id => { const r = st.atr; r.mo = Math.min(0, (r.mo || 0) + +id); r.loadedKey = null; render(); },
   'atr-wk': id => { const r = st.atr; r.wo = Math.min(0, r.wo + +id); r.loadedKey = null; render(); },
 });
 document.addEventListener('change', async e => {
@@ -210,7 +245,7 @@ Object.assign(acts, {
     const t = document.querySelector('#rpt .as-t'); if (!t) return toast('لا يوجد كشف معروض');
     const cell = c => c.textContent.trim().replace('✅', 'حاضر').replace('❌', 'غائب').replace('⏰', 'متأخر').replace(/\s+/g, ' ');
     const rows = [...t.rows].map(r => [...r.cells].map(cell));
-    const r = st.atr, name = ({ week: 'الحضور-الأسبوعي', day: 'الإنجاز-اليومي-' + r.date, rec: 'التسميع-الأسبوعي' })[r.tab];
+    const r = st.atr, name = ({ week: st.atr.per === 'm' ? 'الحضور-الشهري' : 'الحضور-الأسبوعي', day: 'الإنجاز-اليومي-' + r.date, rec: 'التسميع-الأسبوعي' })[r.tab];
     downloadCsv(name, rows);
   },
 });
@@ -225,7 +260,7 @@ function attCard(s) {
   }
   const rows = ATT.stu[k], all = new Set(rows.map(x => x.date)); db.records.filter(r => r.studentId === s.id && r.date >= from).forEach(r => all.add(r.date));
   if (!rows.length) return '';
-  const ds = [...all].sort(), V = Object.fromEntries(ds.map(d => [d, attDay(s.id, d, rows)])), cnt = v => ds.filter(d => V[d] === v).length;
+  const ds0 = [...all].sort(), V = Object.fromEntries(ds0.map(d => [d, attDay(s.id, d, rows)])), ds = ds0.filter(d => V[d] !== 'off'), cnt = v => ds.filter(d => V[d] === v).length;
   const pr = cnt('present') + cnt('late'), lt = cnt('late'), ab = cnt('absent');
   const pct = ds.length ? Math.round(pr * 100 / ds.length) : 0, g = attGrade(pct, s.group);
   const dot = d => { const a = V[d] === 'absent', l = V[d] === 'late'; return `<i class="adot ${a ? 'a' : l ? 'l' : 'p'}" title="${d}">${a ? '✕' : l ? '⏰' : '✓'}</i>`; };
@@ -319,3 +354,30 @@ document.addEventListener('submit', async e => {
 
 function hqRefresh() { const R = hqRows(), b = $('#hqbody'); if (!b) return; b.innerHTML = R.html; $('#hqcount').textContent = `${R.n} من ${db.students.length}`; }
 document.addEventListener('input', e => { if (e.target.id === 'hqs') { HQ.q = e.target.value; hqRefresh(); } });
+
+/* ---------- أيام الإجازة ---------- */
+function offModal() {
+  const a = st.att, seen = new Set(), here = (ATT.off[a.date] || []).filter(o => { const k = o.grp; if (seen.has(k)) return false; seen.add(k); return true; });
+  const lab = o => o.scope === 'all' ? 'للجميع' : o.scope === 'halaqa' ? ((HQ.list.find(h => h.id === o.halaqaId) || {}).name || 'حلقة') : ((db.students.find(x => x.id === o.studentId) || {}).name || 'طالب') + ((ATT.off[a.date] || []).filter(x => x.grp === o.grp).length > 1 ? ' وغيره' : '');
+  modal(`<h2>🌴 يوم إجازة</h2>
+    <div class="row"><div><label class="f">من</label><input type="date" id="of1" value="${a.date}"></div><div><label class="f">إلى <span class="hint">(اختياري)</span></label><input type="date" id="of2"></div></div>
+    <label class="f" style="margin-top:8px">تطبيق على</label><select id="ofs"><option value="all">جميع الطلاب</option>${HQ.list.length ? '<option value="halaqa">حلقة معينة</option>' : ''}<option value="student">طالب واحد</option></select>
+    <select id="oft" hidden style="margin-top:6px"></select>
+    <label class="f" style="margin-top:8px">سبب الإجازة <span class="hint">(يظهر في الكشف)</span></label><input id="ofr" maxlength="200" placeholder="مثال: إجازة رسمية">
+    <button class="btn gold block" data-act="off-save" style="margin-top:10px">💾 حفظ الإجازة</button>
+    ${here.length ? `<h3 style="margin:14px 0 6px">إجازات هذا اليوم</h3>${here.map(o => `<div class="row" style="margin-bottom:6px"><div style="flex:1;font-size:13.5px">🌴 ${esc(o.reason)} <small class="hint">(${esc(lab(o))})</small></div><button class="btn red sm auto" data-act="off-del" data-grp="${o.grp}" data-date="${o.date}">🗑</button></div>`).join('')}` : ''}
+    <button class="btn light block" data-act="close" style="margin-top:8px">إغلاق</button>`);
+}
+function offRefresh() { ATT.loaded = {}; ATT.off = {}; ATT.data = {}; ATT.stu = {}; const a = st.att || {}; a.ready = false; a.loadedFor = null; if (st.atr) st.atr.loadedKey = null; }
+Object.assign(acts, {
+  'off-save': async () => {
+    const sc = $('#ofs').value, body = { date: $('#of1').value, date_to: $('#of2').value || '', scope: sc, reason: $('#ofr').value };
+    if (sc === 'halaqa') body.halaqa_id = +$('#oft').value; if (sc === 'student') body.student_id = +$('#oft').value;
+    try { const r = await api('att_off_save', body); closeModal(); offRefresh(); toast('تم حفظ الإجازة ✔'); render(); } catch (e) { toast(e.message); }
+  },
+  'off-del': async (id, el) => { if (!confirmDel('حذف هذه الإجازة؟')) return; try { await api('att_off_delete', { grp: el.dataset.grp, date: el.dataset.date }); closeModal(); offRefresh(); toast('تم الحذف'); render(); } catch (e) { toast(e.message); } },
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (t.id !== 'ofs') return; const sel = $('#oft'), v = t.value;
+  sel.hidden = v === 'all'; sel.innerHTML = v === 'halaqa' ? HQ.list.map(h => `<option value="${h.id}">${esc(h.name)}</option>`).join('') : v === 'student' ? db.students.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('') : '';
+});
