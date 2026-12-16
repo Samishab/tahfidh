@@ -146,7 +146,7 @@ function attPerSheet(r, a, b, mo) {
   const cols0 = dates.filter(d => list.some(s => studyOn(s, d)) || hasData(d)), cols = cols0.length ? cols0 : [a];
   const cell = v => v === 'present' ? yn(true) : v === 'late' ? '<span class="y">⏰</span>' : v === 'absent' ? yn(false) : v === 'off' ? '<span class="y">🌴</span>' : '<span class="d">—</span>';
   const rows0 = list.map(s => {
-    const vs = cols.map(d => V(s, d)), pr = vs.filter(v => v === 'present' || v === 'late').length, study = dates.filter(d => studyOn(s, d) && V(s, d) !== 'off').length;
+    const vs = cols.map(d => V(s, d)), pr = vs.filter(v => v === 'present' || v === 'late').length, study = dates.filter(d => ymd(d) <= today() && studyOn(s, d) && V(s, d) !== 'off').length;
     const pct = study ? Math.min(100, Math.round(pr * 100 / study)) : null;
     return { s, vs, pr, ab: Math.max(0, study - pr), pct: pct ?? -1, txt: pct === null ? '—' : '٪' + AD(pct), g: pct === null ? ['—', '#eee'] : attGrade(pct, s.group) };
   }), so = r.sort || 'name';
@@ -162,10 +162,10 @@ function attPerSheet(r, a, b, mo) {
   const dh = d => mo ? `${AD(d.getDate())}` : `${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small>`, f = d => `${DAYN[d.getDay()]} ${AD(d.getDate())}/${AD(d.getMonth() + 1)}`;
   return `<div class="as">${sheetHead(orgName(r.g), mo ? 'تقرير الحضور والغياب الشهري' : 'تقرير الحضور والغياب الأسبوعي')}
     <div class="as-per">${mo ? `شهر ${MON[a.getMonth()]} ${AD(a.getFullYear())}` : `الفترة: ${f(cols[0])} إلى ${f(cols[cols.length - 1])}`}</div>
-    <div class="as-leg"><span>✅ حاضر</span><span>⏰ متأخر</span><span>❌ غائب</span><span>🌴 إجازة</span></div>
+    <div class="as-leg"><span>✅ حاضر</span><span>⏰ متأخر</span><span>❌ غائب</span><span class="lg offc">🌴 إجازة</span><span class="lg fut">أيام قادمة (غير محسوبة)</span></div>
     <table class="as-t ${rows.length > 14 ? 'dense' : ''} ${mo ? 'mo' : ''}"><thead><tr><th class="no">م</th><th class="nm">اسم الطالب</th>${cols.map(d => `<th>${dh(d)}</th>`).join('')}<th>الحضور</th><th>الغياب</th><th>النسبة</th><th>التقدير</th></tr></thead>
-    <tbody>${rows.map((x, i) => `<tr><td class="no">${AD(i + 1)}</td><td class="nm">${esc(x.s.name)}</td>${x.vs.map(v => `<td>${cell(v)}</td>`).join('')}<td>${AD(x.pr)}</td><td>${AD(x.ab)}</td><td>${x.txt}</td><td class="gr" style="background:${x.g[1]}">${x.g[0]}</td></tr>`).join('')}</tbody></table>
-    ${notes.length ? `<div class="as-notes">${notes.map(n => `<div>${n}</div>`).join('')}</div>` : ''}${sheetFoot(orgName(r.g))}</div>`;
+    <tbody>${rows.map((x, i) => `<tr><td class="no">${AD(i + 1)}</td><td class="nm">${esc(x.s.name)}</td>${x.vs.map((v, k) => ymd(cols[k]) > today() ? '<td class="fut"><span class="d">·</span></td>' : v === 'off' ? `<td class="offc">${cell(v)}</td>` : `<td>${cell(v)}</td>`).join('')}<td>${AD(x.pr)}</td><td>${AD(x.ab)}</td><td>${x.txt}</td><td class="gr" style="background:${x.g[1]}">${x.g[0]}</td></tr>`).join('')}</tbody></table>
+    ${notes.length ? `<div class="as-notes">${notes.map(n => `<div>${n}</div>`).join('')}</div>` : ''}<div class="as-pd">تاريخ الطباعة: ${DAYN[new Date().getDay()]} ${AD(new Date().getDate())}/${AD(new Date().getMonth() + 1)}/${AD(new Date().getFullYear())} — ${AD(String(new Date().getHours()).padStart(2, '0') + ':' + String(new Date().getMinutes()).padStart(2, '0'))}</div>${sheetFoot(orgName(r.g))}</div>`;
 }
 function attDaySheet(r) {
   const list = attStudents(r.g), rs = (ATT.data[r.date] || []).filter(x => !r.ses || x.session === r.ses), by = Object.fromEntries(rs.map(x => [x.studentId, x]));
