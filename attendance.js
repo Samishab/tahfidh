@@ -62,7 +62,7 @@ function attBlank(s) { const c = attCfg(s.group || (st.att && st.att.g)); return
 function attInit() {
   const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; if (a.g === undefined) { const v = lsGet('tahfidh_att_g', null); a.g = v !== null && (v === '' || v === NOG || attGroups().includes(v)) ? v : (HQ.list.length === 1 ? HQ.list[0].name : ''); }
   const ex = Object.fromEntries(attRows(a.date, a.ses).map(x => [x.studentId, x]));
-  a.rows = Object.fromEntries(attStudents(a.g).map(s => [s.id, ex[s.id] ? { ...attBlank(s), ...ex[s.id], score: ex[s.id].score ?? '' } : attBlank(s)]));
+  a.rows = Object.fromEntries(attStudents(a.g).map(s => [s.id, ex[s.id] ? { ...attBlank(s), ...ex[s.id], arrive: ex[s.id].arrive || attBlank(s).arrive, leave: ex[s.id].leave || attBlank(s).leave, score: ex[s.id].score ?? '' } : attBlank(s)]));
   a.saved = attRows(a.date, a.ses).length > 0; a.ready = true;
 }
 function viewAttendance() {
