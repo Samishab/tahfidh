@@ -3,16 +3,16 @@
 const AD = n => String(n).replace('.', '٫').replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const DAYN = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 /* إعدادات التحضير (أيام الدراسة، التقديرات، الأعمدة، الأوقات) والحلقات — تُحمَّل من الخادم */
-const HQ = { list: [], cfg: null, loading: false };
+const HQ = { list: [], cfg: null, hcfg: {}, loading: false };
 const CFG0 = { days: [0, 1, 2, 3, 4], grades: [{ min: 100, label: 'ممتاز' }, { min: 80, label: 'جيد جداً' }, { min: 60, label: 'جيد' }, { min: 40, label: 'مقبول' }, { min: 0, label: 'ضعيف' }], cols: ['lesson', 'review', 'disc'], arrive: '', leave: '' };
 const GCOL = ['#9ccf6b', '#8cc4ee', '#f5d547', '#f6b26b', '#f06a60', '#f06a60', '#f06a60', '#f06a60'];
-const attCfg = () => HQ.cfg || CFG0;
+const attCfg = g => { const h = g && g !== NOG ? HQ.list.find(x => x.name === g) : null; return (h && HQ.hcfg[h.id]) || HQ.cfg || CFG0; };
 function hqLoad(force) {
   if ((HQ.cfg && !force) || HQ.loading || !staff()) return;
   HQ.loading = true;
-  api('hq_list', null, isAdmin() && st.fs ? '&school_id=' + encodeURIComponent(st.fs) : '').then(r => { HQ.list = r.halaqat; HQ.cfg = r.cfg; HQ.loading = false; render(); }).catch(() => { HQ.loading = false; HQ.cfg = CFG0; render(); });
+  api('hq_list', null, isAdmin() && st.fs ? '&school_id=' + encodeURIComponent(st.fs) : '').then(r => { HQ.list = r.halaqat; HQ.cfg = r.cfg; HQ.hcfg = r.hcfg || {}; HQ.loading = false; render(); }).catch(() => { HQ.loading = false; HQ.cfg = CFG0; render(); });
 }
-const attGrade = p => { const gs = attCfg().grades.slice().sort((a, b) => b.min - a.min); let i = gs.findIndex(g => p >= g.min); if (i < 0) i = gs.length - 1; return [gs[i].label, GCOL[Math.min(i, GCOL.length - 1)]]; };
+const attGrade = (p, g) => { const gs = attCfg(g).grades.slice().sort((a, b) => b.min - a.min); let i = gs.findIndex(g => p >= g.min); if (i < 0) i = gs.length - 1; return [gs[i].label, GCOL[Math.min(i, GCOL.length - 1)]]; };
 const ATT = { data: {}, loaded: {} };       // data[date] = [{...}]
 const attKey = (a, b) => a + '|' + b;
 
@@ -49,7 +49,7 @@ const orgName = g => {
 };
 
 /* ---------- شاشة التحضير ---------- */
-function attBlank(s) { const c = attCfg(); return { studentId: s.id, status: 'present', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
+function attBlank(s) { const c = attCfg(st.att && st.att.g); return { studentId: s.id, status: 'present', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
 function attInit() {
   const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; if (a.g === undefined) { const v = lsGet('tahfidh_att_g', null); a.g = v !== null && (v === '' || v === NOG || attGroups().includes(v)) ? v : (HQ.list.length === 1 ? HQ.list[0].name : ''); }
   const ex = Object.fromEntries(attRows(a.date, a.ses).map(x => [x.studentId, x]));
@@ -76,7 +76,7 @@ function viewAttendance() {
     ${a.saved ? '<p class="hint" style="margin:6px 0 0">✔ يوجد تحضير محفوظ لهذا اليوم — يمكنك تعديله ثم حفظه.</p>' : ''}
   </div>
   ${rows.length ? `<div class="att-list">${list.map(s => { const r = a.rows[s.id]; if (!r) return '';
-    const c = attCfg(), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status !== 'absent';
+    const c = attCfg(a.g), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status !== 'absent';
     return `<div class="att-row ${r.status}" data-sid="${s.id}">
       <div class="att-nm"><b>${esc(s.name)}</b></div>
       <div class="att-g" style="grid-template-columns:repeat(${here ? 1 + cl.length : 1},1fr)">
@@ -118,16 +118,16 @@ const sheetHead = (name, title) => `<div class="as-head"><i></i><b>${esc(name)}<
 const sheetFoot = name => `<div class="as-head foot"><i></i><b>إدارة ${esc(name)}</b><i></i></div>`;
 const yn = (ok) => ok ? '<span class="y">✅</span>' : '<span class="n">❌</span>';
 
-function weekDays(ws, hasData) {      // الأحد–الخميس افتراضياً + أي يوم فيه بيانات
-  const out = [], on = attCfg().days; for (let i = 0; i < 7; i++) { const d = addDays(ws, i); if (on.includes(d.getDay()) || hasData(ymd(d))) out.push(d); } return out.length ? out : [ws];
+function weekDays(ws, hasData, g) {      // الأحد–الخميس افتراضياً + أي يوم فيه بيانات
+  const out = [], on = attCfg(g).days; for (let i = 0; i < 7; i++) { const d = addDays(ws, i); if (on.includes(d.getDay()) || hasData(ymd(d))) out.push(d); } return out.length ? out : [ws];
 }
 function attWeekSheet(r, ws) {
   const list = attStudents(r.g), all = Object.keys(ATT.data).filter(d => d >= ymd(ws) && d <= ymd(addDays(ws, 6)));
   const any = d => list.some(s => attDay(s.id, d) !== '');
-  const days = weekDays(ws, any), marked = days.filter(d => any(ymd(d)));
-  const study = Math.max(1, days.filter(d => attCfg().days.includes(d.getDay())).length);   // الدرجة من أيام الدراسة كاملة، والأيام التي لم تُحضَّر تُحسب غياباً
+  const days = weekDays(ws, any, r.g), marked = days.filter(d => any(ymd(d)));
+  const study = Math.max(1, days.filter(d => attCfg(r.g).days.includes(d.getDay())).length);   // الدرجة من أيام الدراسة كاملة، والأيام التي لم تُحضَّر تُحسب غياباً
   const cell = (s, d) => { const v = attDay(s.id, ymd(d)); return v === 'present' ? yn(true) : v === 'late' ? '<span class="y">⏰</span>' : v === 'absent' ? yn(false) : '<span class="d">—</span>'; };
-  const rows0 = list.map(s => { const vs = marked.map(d => attDay(s.id, ymd(d))), pr = vs.filter(v => v === 'present' || v === 'late').length, pct = Math.min(100, Math.round(pr * 100 / study)), ab = Math.max(0, study - pr); return { s, pr, ab, pct, g: marked.length ? attGrade(pct) : ['—', '#eee'] }; }), so = r.sort || 'name';
+  const rows0 = list.map(s => { const vs = marked.map(d => attDay(s.id, ymd(d))), pr = vs.filter(v => v === 'present' || v === 'late').length, pct = Math.min(100, Math.round(pr * 100 / study)), ab = Math.max(0, study - pr); return { s, pr, ab, pct, g: marked.length ? attGrade(pct, r.g) : ['—', '#eee'] }; }), so = r.sort || 'name';
   const rows = so === 'name' ? rows0 : rows0.slice().sort((a, b) => so === 'top' ? b.pct - a.pct || a.ab - b.ab : so === 'low' ? a.pct - b.pct || b.ab - a.ab : b.ab - a.ab || a.pct - b.pct);
   return `<div class="as">${sheetHead(orgName(r.g), 'تقرير الحضور والغياب الأسبوعي')}
     <div class="as-per">الفترة: ${DAYN[days[0].getDay()]} ${AD(days[0].getDate())}/${AD(days[0].getMonth() + 1)} إلى ${DAYN[days[days.length - 1].getDay()]} ${AD(days[days.length - 1].getDate())}/${AD(days[days.length - 1].getMonth() + 1)}</div>
@@ -138,7 +138,7 @@ function attWeekSheet(r, ws) {
 }
 function attDaySheet(r) {
   const list = attStudents(r.g), rs = (ATT.data[r.date] || []).filter(x => !r.ses || x.session === r.ses), by = Object.fromEntries(rs.map(x => [x.studentId, x]));
-  const tm = t => { if (!t) return '—'; const [h, m] = String(t).split(':'); return AD((+h % 12 || 12) + ':' + m); },  hasScore = rs.some(x => x.score !== null), CL = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(c => attCfg().cols.includes(c[0])), NC = 5 - 3 + CL.length;
+  const tm = t => { if (!t) return '—'; const [h, m] = String(t).split(':'); return AD((+h % 12 || 12) + ':' + m); },  hasScore = rs.some(x => x.score !== null), CL = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(c => attCfg(r.g).cols.includes(c[0])), NC = 5 - 3 + CL.length;
   const title = `قائمة الحضور والإنجاز اليومي${r.ses ? ' – ' + esc(r.ses) : ''}`;
   return `<div class="as">${sheetHead(orgName(r.g), title)}
     <div class="as-per">${DAYN[parse(r.date).getDay()]} ${AD(parse(r.date).getDate())}/${AD(parse(r.date).getMonth() + 1)}/${AD(parse(r.date).getFullYear())}</div>
@@ -150,7 +150,7 @@ function attDaySheet(r) {
 function recWeekSheet(r, ws) {
   const list = attStudents(r.g), a = ymd(ws), b = ymd(addDays(ws, 6));
   const recs = db.records.filter(x => x.date >= a && x.date <= b && list.some(s => s.id === x.studentId));
-  const days = weekDays(ws, d => recs.some(x => x.date === d));
+  const days = weekDays(ws, d => recs.some(x => x.date === d), r.g);
   const rows = list.map(s => {
     const mine = recs.filter(x => x.studentId === s.id), gr = mine.map(x => GP[x.grade]).filter(Boolean), avg = gr.length ? gr.reduce((x, y) => x + y, 0) / gr.length : 0;
     const gName = avg ? GRADES.reduce((p, g) => GP[g] && Math.abs(GP[g] - avg) < Math.abs(GP[p] - avg) ? g : p, GRADES[0]) : '';
@@ -167,7 +167,7 @@ function recWeekSheet(r, ws) {
 /* ---------- الأحداث ---------- */
 Object.assign(acts, {
   'att-g': id => { st.att.g = id; lsSet('tahfidh_att_g', id); attInit(); render(); },
-  'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const c = attCfg(); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
+  'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const c = attCfg(st.att.g); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
   'att-chk': (id, el) => { const r = st.att.rows[+id], f = el.dataset.f; r[f] = r[f] ? 0 : 1; render(); },
   'att-all': () => { Object.values(st.att.rows).forEach(r => { r.status = 'present'; }); render(); },
   'att-save': async () => {
@@ -180,8 +180,18 @@ Object.assign(acts, {
   'atr-tab': id => { st.atr.tab = id; render(); },
   'atr-wk': id => { const r = st.atr; r.wo = Math.min(0, r.wo + +id); r.loadedKey = null; render(); },
 });
-document.addEventListener('change', e => {
+document.addEventListener('change', async e => {
   const t = e.target, d = t.dataset || {};
+  if (t.id === 'hqqf' || t.id === 'hqgf') { if (t.id === 'hqqf') HQ.qf = t.value; else HQ.gf = t.value; hqRefresh(); return; }
+  if (t.id === 'cfginh') {
+    const hid = HQ.csel;
+    try {
+      if (t.checked) { await api('att_cfg_save', { halaqa_id: hid, inherit: 1, days: [0], grades: [{ label: 'x', min: 0 }] }); delete HQ.hcfg[hid]; }
+      else { const c = HQ.cfg; await api('att_cfg_save', { halaqa_id: hid, days: c.days, cols: c.cols, arrive: c.arrive, leave: c.leave, grades: c.grades }); HQ.hcfg[hid] = JSON.parse(JSON.stringify(c)); }
+      toast(t.checked ? 'تتبع الحلقة الإعدادات العامة' : 'يمكنك الآن تخصيص إعدادات الحلقة'); render();
+    } catch (er) { toast(er.message); t.checked = !t.checked; }
+    return;
+  }
   if (d.hqsel) {
     const s = db.students.find(x => x.id === +d.hqsel), orig = HQ.list.some(h => h.name === s.group) ? s.group : '', P = HQ.pending = HQ.pending || {};
     if (t.value === orig) delete P[s.id]; else P[s.id] = t.value;
@@ -217,7 +227,7 @@ function attCard(s) {
   if (!rows.length) return '';
   const ds = [...all].sort(), V = Object.fromEntries(ds.map(d => [d, attDay(s.id, d, rows)])), cnt = v => ds.filter(d => V[d] === v).length;
   const pr = cnt('present') + cnt('late'), lt = cnt('late'), ab = cnt('absent');
-  const pct = ds.length ? Math.round(pr * 100 / ds.length) : 0, g = attGrade(pct);
+  const pct = ds.length ? Math.round(pr * 100 / ds.length) : 0, g = attGrade(pct, s.group);
   const dot = d => { const a = V[d] === 'absent', l = V[d] === 'late'; return `<i class="adot ${a ? 'a' : l ? 'l' : 'p'}" title="${d}">${a ? '✕' : l ? '⏰' : '✓'}</i>`; };
   return `<div class="card"><h3>📅 الحضور <span class="hint">آخر 30 يوماً</span></h3>
     <div class="shd-st" style="grid-template-columns:repeat(4,1fr)"><div><b>${pr}</b><span>حضر</span></div><div><b>${ab}</b><span>غاب</span></div><div><b>${lt}</b><span>تأخر</span></div><div><b style="font-size:16px;color:#111;background:${g[1]};border-radius:8px;display:block;margin:0 4px">${pct}٪ ${g[0]}</b><span>النسبة</span></div></div>
@@ -225,36 +235,54 @@ function attCard(s) {
 }
 
 /* ---------- إدارة الحلقات وإعدادات التحضير (الإعدادات) ---------- */
+const hqCur = s => { const P = HQ.pending || {}; return s.id in P ? P[s.id] : (HQ.list.some(h => h.name === s.group) ? s.group : ''); };
+const progAr = s => s.program === 'qiraat' ? 'قراءات' : 'حفظ';
+function hqRows() {
+  const P = HQ.pending = HQ.pending || {}, so = HQ.sort || 'name', q = (HQ.q || '').trim(), qf = HQ.qf || 'all', gf = HQ.gf || '';
+  const val = { name: s => s.name, group: s => hqCur(s), teacher: s => teacherNames(s) || '', program: s => progAr(s) };
+  let rows = db.students.filter(s => {
+    const c = hqCur(s); if (gf === NOG ? c : gf && c !== gf) return false;
+    return !q || (qf === 'all' ? Object.values(val).some(f => String(f(s)).includes(q)) : String(val[qf](s)).includes(q));
+  });
+  rows = rows.sort((a, b) => so === 'hq' ? (hqCur(a) === '' ? 1 : 0) - (hqCur(b) === '' ? 1 : 0) || hqCur(a).localeCompare(hqCur(b), 'ar') || a.name.localeCompare(b.name, 'ar') : a.name.localeCompare(b.name, 'ar'));
+  const opts = v => `<option value="">— بلا حلقة —</option>${HQ.list.map(h => `<option ${v === h.name ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}`;
+  return { n: rows.length, html: rows.map((s, i) => `<tr class="${s.id in P ? 'chg' : ''}"><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}<small class="hint" style="display:block;margin:0">${esc(teacherNames(s) || '')}${teacherNames(s) ? ' • ' : ''}${progAr(s)}</small></td><td><select data-hqsel="${s.id}" ${HQ.list.length ? '' : 'disabled'}>${opts(hqCur(s))}</select></td></tr>`).join('') || '<tr><td colspan="3" class="hint">لا نتائج</td></tr>' };
+}
 function halaqatSection() {
   hqLoad(); if (!HQ.cfg) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`;
-  const n = h => db.students.filter(s => s.group === h.name).length, pend = HQ.pending = HQ.pending || {}, so = HQ.sort || 'name';
-  const cur = s => s.id in pend ? pend[s.id] : (HQ.list.some(h => h.name === s.group) ? s.group : '');
-  const rows = db.students.slice().sort((a, b) => so === 'hq' ? (cur(a) === '' ? 1 : 0) - (cur(b) === '' ? 1 : 0) || cur(a).localeCompare(cur(b), 'ar') || a.name.localeCompare(b.name, 'ar') : a.name.localeCompare(b.name, 'ar'));
-  const nch = Object.keys(pend).length, opts = v => `<option value="">— بلا حلقة —</option>${HQ.list.map(h => `<option ${v === h.name ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}`;
+  const n = h => db.students.filter(s => s.group === h.name).length, pend = HQ.pending = HQ.pending || {}, so = HQ.sort || 'name', nch = Object.keys(pend).length, R = hqRows();
+  const qf = HQ.qf || 'all', gf = HQ.gf || '';
   return `<div class="card"><h3>🕌 الحلقات</h3>
     <form id="hqnew" class="hqadd"><input name="name" maxlength="80" placeholder="اسم حلقة جديدة" required><button class="btn gold sm">＋ إضافة</button></form>
     ${HQ.list.length ? `<div class="hqgrid">${HQ.list.map(h => `<div class="hqc"><div class="hqsq"><span>🕌</span><b>${esc(h.name)}</b><small>${n(h)} طالب</small></div>
       <div class="hqb"><button class="btn light sm" data-act="hq-stu" data-id="${h.id}" title="إعدادات الحلقة">⚙️</button><button class="btn red sm" data-act="hq-del" data-id="${h.id}" title="حذف الحلقة">🗑</button></div></div>`).join('')}</div>` : `<p class="hint" style="margin:10px 0 0">لا توجد حلقات بعد. أضف الحلقة الأولى أعلاه.</p>`}</div>
-  <div class="card"><h3>👥 الطلاب <span class="hint">${rows.length}</span></h3>
+  <div class="card"><h3>👥 الطلاب <span class="hint" id="hqcount">${R.n} من ${db.students.length}</span></h3>
     ${HQ.list.length ? '' : '<p class="hint" style="margin:0 0 8px">أنشئ حلقة أولاً لتنسب إليها الطلاب.</p>'}
+    <div class="hqf"><input id="hqs" type="search" placeholder="🔍 بحث..." value="${esc(HQ.q || '')}">
+      <select id="hqqf"><option value="all" ${qf === 'all' ? 'selected' : ''}>كل الحقول</option><option value="name" ${qf === 'name' ? 'selected' : ''}>الاسم</option><option value="group" ${qf === 'group' ? 'selected' : ''}>الحلقة</option><option value="teacher" ${qf === 'teacher' ? 'selected' : ''}>المعلم</option><option value="program" ${qf === 'program' ? 'selected' : ''}>البرنامج</option></select>
+      <select id="hqgf"><option value="">كل الحلقات</option><option value="${NOG}" ${gf === NOG ? 'selected' : ''}>بلا حلقة</option>${HQ.list.map(h => `<option ${gf === h.name ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></div>
     <div class="tw"><table class="hqt"><thead><tr><th class="no">م</th><th><button class="th-s ${so === 'name' ? 'on' : ''}" data-act="hq-sort" data-id="name">الاسم ⇅</button></th><th><button class="th-s ${so === 'hq' ? 'on' : ''}" data-act="hq-sort" data-id="hq">الحلقة ⇅</button></th></tr></thead>
-    <tbody>${rows.map((s, i) => `<tr class="${s.id in pend ? 'chg' : ''}"><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td><select data-hqsel="${s.id}" ${HQ.list.length ? '' : 'disabled'}>${opts(cur(s))}</select></td></tr>`).join('')}</tbody></table></div>
+    <tbody id="hqbody">${R.html}</tbody></table></div>
     <div class="hqsave" id="hqsave" ${nch ? '' : 'hidden'}><span id="hqn">${nch} تعديل غير محفوظ</span><button class="btn light sm" data-act="hq-undo">تراجع</button><button class="btn gold sm" data-act="hq-save-all">💾 حفظ التعديلات</button></div></div>`;
 }
 function attCfgSection() {
   hqLoad(); if (!HQ.cfg) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`;
-  const c = attCfg(), gs = c.grades.slice().sort((a, b) => b.min - a.min);
-  return `<form id="attcfg" class="card gap"><h3>⚙️ إعدادات التحضير والكشوف</h3>
+  const sel = HQ.list.some(h => h.id === HQ.csel) ? HQ.csel : 0, h = HQ.list.find(x => x.id === sel), own = h && HQ.hcfg[h.id];
+  const c = h ? (own || HQ.cfg) : HQ.cfg, gs = c.grades.slice().sort((a, b) => b.min - a.min), dis = h && !own ? 'disabled' : '';
+  return `<div class="card"><div class="gchips" style="margin-top:0"><button type="button" class="${sel ? '' : 'on'}" data-act="cfg-sel" data-id="0">⚙️ الإعدادات العامة</button>${HQ.list.map(x => `<button type="button" class="${sel === x.id ? 'on' : ''}" data-act="cfg-sel" data-id="${x.id}">${esc(x.name)}${HQ.hcfg[x.id] ? ' ✱' : ''}</button>`).join('')}</div>
+    ${h ? `<label class="rwchip" style="display:flex;margin-top:10px"><input type="checkbox" id="cfginh" ${own ? '' : 'checked'} data-act-change="cfg-inh"><span style="flex:1">استخدام الإعدادات العامة لهذه الحلقة</span></label>` : '<p class="hint" style="margin:8px 0 0">هذه الإعدادات تسري على كل الحلقات، إلا حلقة خصّصتَ لها إعدادات (تُعلَّم بـ ✱).</p>'}</div>
+  <form id="attcfg" class="card gap" data-hid="${sel}"><h3>${h ? '🕌 ' + esc(h.name) : '⚙️ إعدادات التحضير والكشوف'}</h3><fieldset ${dis} style="border:0;padding:0;margin:0;display:grid;gap:14px">
     <div><label class="f">أيام الدراسة</label><div class="rwrow">${[0, 1, 2, 3, 4, 5, 6].map(d => `<label class="rwchip"><input type="checkbox" name="day" value="${d}" ${c.days.includes(d) ? 'checked' : ''}><span>${DAYN[d]}</span></label>`).join('')}</div></div>
     <div><label class="f">أعمدة الإنجاز المعروضة</label><div class="rwrow">${[['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].map(([k, l]) => `<label class="rwchip"><input type="checkbox" name="col" value="${k}" ${c.cols.includes(k) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><p class="hint" style="margin:4px 0 0">هذه الأعمدة للعرض والتوثيق ولا تدخل في حساب التقدير حالياً.</p></div>
     <div class="row"><div><label class="f">وقت الحضور التلقائي</label><input type="time" name="arrive" value="${c.arrive}"></div><div><label class="f">وقت الانصراف التلقائي</label><input type="time" name="leave" value="${c.leave}"></div></div>
     <p class="hint" style="margin:0">يُكتبان تلقائياً لمن يُحضَّر، ويمكن تعديلهما لكل طالب. اتركهما فارغين لعدم الكتابة.</p>
     <div><label class="f">التقدير حسب نسبة الحضور</label><p class="hint" style="margin:0 0 6px">مثال: مع خمسة أيام دراسة، ٥ أيام = ١٠٠٪ ممتاز، و٤ = ٨٠٪ جيد جداً، و٣ = ٦٠٪ جيد، ويومان = ٤٠٪ مقبول، وأقل من ذلك ضعيف.</p>
       <div id="gradesbox">${gs.map((g, i) => `<div class="row grow"><input name="gl" maxlength="20" value="${esc(g.label)}" style="flex:2"><label style="flex:1;display:flex;gap:6px;align-items:center">من <input name="gm" type="number" min="0" max="100" value="${g.min}" ${i === gs.length - 1 ? 'readonly' : ''} style="width:70px">٪</label>${i === gs.length - 1 ? '' : '<button type="button" class="btn light sm auto" data-act="cfg-grade-del">✕</button>'}</div>`).join('')}</div>
-      <button type="button" class="btn light sm" data-act="cfg-grade-add" style="margin-top:6px">＋ تقدير</button></div>
-    <button class="btn gold">💾 حفظ الإعدادات</button></form>`;
+      <button type="button" class="btn light sm" data-act="cfg-grade-add" style="margin-top:6px">＋ تقدير</button></div></fieldset>
+    ${dis ? '<p class="hint" style="margin:0">هذه الحلقة تتبع الإعدادات العامة. ألغِ الخيار أعلاه لتخصيصها.</p>' : '<button class="btn gold">💾 حفظ الإعدادات</button>'}</form>`;
 }
 Object.assign(acts, {
+  'cfg-sel': id => { HQ.csel = +id; render(); },
   'hq-sort': id => { HQ.sort = id; render(); },
   'hq-undo': () => { HQ.pending = {}; render(); },
   'hq-save-all': async () => {
@@ -285,6 +313,9 @@ document.addEventListener('submit', async e => {
   if (f.id === 'attcfg') {
     e.preventDefault(); e.stopPropagation();
     const grades = [...f.querySelectorAll('#gradesbox .row')].map(r => ({ label: r.querySelector('[name=gl]').value, min: +r.querySelector('[name=gm]').value }));
-    try { const r = await api('att_cfg_save', { days: [...f.querySelectorAll('[name=day]:checked')].map(i => +i.value), cols: [...f.querySelectorAll('[name=col]:checked')].map(i => i.value), arrive: f.arrive.value, leave: f.leave.value, grades }); HQ.cfg = r.cfg; ATT.stu = {}; toast('تم حفظ الإعدادات ✔'); render(); } catch (er) { toast(er.message); }
+    try { const r = await api('att_cfg_save', { halaqa_id: +f.dataset.hid || 0, days: [...f.querySelectorAll('[name=day]:checked')].map(i => +i.value), cols: [...f.querySelectorAll('[name=col]:checked')].map(i => i.value), arrive: f.arrive.value, leave: f.leave.value, grades }); const hid = +f.dataset.hid || 0; if (hid) HQ.hcfg[hid] = r.cfg; else HQ.cfg = r.cfg; ATT.stu = {}; toast('تم حفظ الإعدادات ✔'); render(); } catch (er) { toast(er.message); }
   }
 });
+
+function hqRefresh() { const R = hqRows(), b = $('#hqbody'); if (!b) return; b.innerHTML = R.html; $('#hqcount').textContent = `${R.n} من ${db.students.length}`; }
+document.addEventListener('input', e => { if (e.target.id === 'hqs') { HQ.q = e.target.value; hqRefresh(); } });

@@ -671,3 +671,5 @@ input[type=search]{-webkit-appearance:none;appearance:none}
   .tabbar button.fab span{width:36px!important;height:36px!important;border-width:2px!important;box-shadow:0 3px 8px rgba(200,147,42,.4)!important}
   .tabbar button.fab span::before{width:14px!important;height:3px!important}.tabbar button.fab span::after{width:3px!important;height:14px!important}
 }
+.hqf{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}.hqf input{grid-column:1/-1}.hqf select,.hqf input{height:36px;padding:0 8px;font-size:13px;min-width:0}
+@media (min-width:700px){.hqf{grid-template-columns:2fr 1fr 1fr}.hqf input{grid-column:auto}}

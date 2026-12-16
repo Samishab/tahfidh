@@ -143,11 +143,17 @@ function ensureAtt(): void {
 function ensureHq(): void {
     q("CREATE TABLE IF NOT EXISTS halaqat (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, school_id INT UNSIGNED NOT NULL, name VARCHAR(80) NOT NULL, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, deleted_at DATETIME NULL, deleted_by INT UNSIGNED NULL, KEY s (school_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS att_cfg (school_id INT UNSIGNED NOT NULL PRIMARY KEY, cfg TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    q("CREATE TABLE IF NOT EXISTS att_cfg_h (halaqa_id INT UNSIGNED NOT NULL PRIMARY KEY, cfg TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
 function attCfg(int $school): array {
     $d = ['days' => [0, 1, 2, 3, 4], 'grades' => [['min' => 100, 'label' => 'ممتاز'], ['min' => 80, 'label' => 'جيد جداً'], ['min' => 60, 'label' => 'جيد'], ['min' => 40, 'label' => 'مقبول'], ['min' => 0, 'label' => 'ضعيف']], 'cols' => ['lesson', 'review', 'disc'], 'arrive' => '', 'leave' => ''];
     $j = $school ? q('SELECT cfg FROM att_cfg WHERE school_id=?', [$school])->fetchColumn() : null;
     $c = $j ? json_decode($j, true) : null; return is_array($c) ? array_merge($d, $c) : $d;
+}
+function hqCfgMap(array $hs): array|object {
+    $ids = array_map(fn($h) => (int)$h['id'], $hs); if (!$ids) return (object)[];
+    $m = []; foreach (q('SELECT halaqa_id,cfg FROM att_cfg_h WHERE halaqa_id IN (' . implode(',', $ids) . ')')->fetchAll() as $r) { $c = json_decode($r['cfg'], true); if (is_array($c)) $m[(int)$r['halaqa_id']] = $c; }
+    return $m ?: (object)[];
 }
 function attOut(array $r): array {
     return ['studentId' => (int)$r['student_id'], 'date' => $r['att_date'], 'session' => $r['session'], 'status' => $r['status'], 'arrive' => $r['arrive'] ?? '', 'leave' => $r['leave_t'] ?? '',
@@ -662,7 +668,7 @@ try {
         $u = need('admin', 'school_admin', 'teacher'); ensureHq();
         $sid = $u['role'] === 'admin' ? (int)($_GET['school_id'] ?? 0) : (int)$u['school_id'];
         $rows = $u['role'] === 'admin' && !$sid ? q('SELECT id,school_id,name FROM halaqat WHERE deleted_at IS NULL ORDER BY name')->fetchAll() : q('SELECT id,school_id,name FROM halaqat WHERE deleted_at IS NULL AND school_id=? ORDER BY name', [$sid])->fetchAll();
-        out(['halaqat' => array_map(fn($r) => ['id' => (int)$r['id'], 'schoolId' => (int)$r['school_id'], 'name' => $r['name']], $rows), 'cfg' => attCfg($sid)]);
+        out(['halaqat' => array_map(fn($r) => ['id' => (int)$r['id'], 'schoolId' => (int)$r['school_id'], 'name' => $r['name']], $rows), 'cfg' => attCfg($sid), 'hcfg' => hqCfgMap($rows)]);
     }
     case 'hq_save': {      // إنشاء حلقة أو إعادة تسميتها (والطلاب يتبعونها)
         $u = need('admin', 'school_admin'); ensureHq(); $b = body();
@@ -743,6 +749,13 @@ try {
         $cols = array_values(array_intersect(['lesson', 'review', 'disc'], is_array($b['cols'] ?? null) ? $b['cols'] : []));
         $tm = fn($v) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)$v) ? (string)$v : '';
         $cfg = ['days' => $days, 'grades' => $g, 'cols' => $cols, 'arrive' => $tm($b['arrive'] ?? ''), 'leave' => $tm($b['leave'] ?? '')];
+        $hid = (int)($b['halaqa_id'] ?? 0);
+        if ($hid) {
+            if (!q('SELECT 1 FROM halaqat WHERE id=? AND school_id=? AND deleted_at IS NULL', [$hid, $sid])->fetchColumn()) fail('حلقة غير صحيحة', 403);
+            if (!empty($b['inherit'])) { q('DELETE FROM att_cfg_h WHERE halaqa_id=?', [$hid]); audit('att_cfg_save', 'halaqa:' . $hid . ' inherit', 'att_cfg'); out(['ok' => true, 'inherit' => true]); }
+            q('INSERT INTO att_cfg_h (halaqa_id,cfg) VALUES (?,?) ON DUPLICATE KEY UPDATE cfg=VALUES(cfg)', [$hid, json_encode($cfg, JSON_UNESCAPED_UNICODE)]);
+            audit('att_cfg_save', 'halaqa:' . $hid, 'att_cfg'); out(['ok' => true, 'cfg' => $cfg]);
+        }
         q('INSERT INTO att_cfg (school_id,cfg) VALUES (?,?) ON DUPLICATE KEY UPDATE cfg=VALUES(cfg)', [$sid, json_encode($cfg, JSON_UNESCAPED_UNICODE)]);
         audit('att_cfg_save', 'school:' . $sid, 'att_cfg');
         out(['ok' => true, 'cfg' => $cfg]);
