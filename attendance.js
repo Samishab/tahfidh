@@ -58,7 +58,7 @@ const orgName = g => {
 };
 
 /* ---------- شاشة التحضير ---------- */
-function attBlank(s) { const c = attCfg(st.att && st.att.g); return { studentId: s.id, status: 'present', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
+function attBlank(s) { const c = attCfg(s.group || (st.att && st.att.g)); return { studentId: s.id, status: 'present', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
 function attInit() {
   const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; if (a.g === undefined) { const v = lsGet('tahfidh_att_g', null); a.g = v !== null && (v === '' || v === NOG || attGroups().includes(v)) ? v : (HQ.list.length === 1 ? HQ.list[0].name : ''); }
   const ex = Object.fromEntries(attRows(a.date, a.ses).map(x => [x.studentId, x]));
@@ -86,7 +86,7 @@ function viewAttendance() {
     ${a.saved ? '<p class="hint" style="margin:6px 0 0">✔ يوجد تحضير محفوظ لهذا اليوم — يمكنك تعديله ثم حفظه.</p>' : ''}
   </div>
   ${list.length ? `<div class="att-list">${list.map(s => { const r = a.rows[s.id]; if (!r) return ''; const ow = offOf(s.id, a.date); if (ow !== null) return `<div class="att-row off"><div class="att-nm"><b>${esc(s.name)}</b></div><div class="hint" style="text-align:center">🌴 ${esc(ow)}</div></div>`;
-    const c = attCfg(a.g), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status !== 'absent';
+    const c = attCfg(s.group || a.g), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status !== 'absent';
     return `<div class="att-row ${r.status}" data-sid="${s.id}">
       <div class="att-nm"><b>${esc(s.name)}</b></div>
       <div class="att-g" style="grid-template-columns:repeat(${here ? 1 + cl.length : 1},1fr)">
@@ -132,7 +132,8 @@ function attReportBar(r, ws, we) {
     <div class="bgrid" style="margin-top:10px"><button class="btn gold" data-act="print">🖨 طباعة</button><button class="btn ghost" data-act="atr-csv">⬇ Excel</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn light" data-act="nav" data-id="home">رجوع</button></div>
     <p class="hint" style="margin:8px 0 0">الورقة بحجم A4 ${r.tab === 'week' ? 'طولي' : 'أفقي'}، وتتسع لصفحة واحدة. اختر «حفظ بتنسيق PDF» من نافذة الطباعة.</p></div>`;
 }
-const sheetHead = (name, title) => `<div class="as-head"><i></i><b>${esc(name)}</b><i></i></div><div class="as-title">${title}</div>`;
+const repTeacher = g => { const n = [...new Set(attStudents(g).flatMap(s => teacherNames(s).split('، ')).filter(Boolean))]; return n.length && n.length <= 3 ? n.join('، ') : ''; };
+const sheetHead = (name, title, g) => { const t = repTeacher(g); return `<div class="as-head"><i></i><b>${esc(name)}</b><i></i></div><div class="as-title">${title}</div>${t ? `<div class="as-tch">المعلم: ${esc(t)}</div>` : ''}`; };
 const sheetFoot = name => `<div class="as-head foot"><i></i><b>إدارة ${esc(name)}</b><i></i></div>`;
 const yn = (ok) => ok ? '<span class="y">✅</span>' : '<span class="n">❌</span>';
 
@@ -160,7 +161,7 @@ function attPerSheet(r, a, b, mo) {
   }));
   Object.values(lbl).forEach(x => notes.push(`🌴 ${DAYN[x.d.getDay()]} ${AD(x.d.getDate())}/${AD(x.d.getMonth() + 1)}: ${esc(x.reason)} <small>(${x.sc === 'all' ? 'للجميع' : x.sc === 'halaqa' && x.h ? esc(x.h.name) : x.names.length > 2 ? AD(x.names.length) + ' طلاب' : esc(x.names.join('، '))})</small>`));
   const dh = d => mo ? `${AD(d.getDate())}` : `${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small>`, f = d => `${DAYN[d.getDay()]} ${AD(d.getDate())}/${AD(d.getMonth() + 1)}`;
-  return `<div class="as">${sheetHead(orgName(r.g), mo ? 'تقرير الحضور والغياب الشهري' : 'تقرير الحضور والغياب الأسبوعي')}
+  return `<div class="as">${sheetHead(orgName(r.g), mo ? 'تقرير الحضور والغياب الشهري' : 'تقرير الحضور والغياب الأسبوعي', r.g)}
     <div class="as-per">${mo ? `شهر ${MON[a.getMonth()]} ${AD(a.getFullYear())}` : `الفترة: ${f(cols[0])} إلى ${f(cols[cols.length - 1])}`}</div>
     <div class="as-leg"><span>✅ حاضر</span><span>⏰ متأخر</span><span>❌ غائب</span><span class="lg offc">🌴 إجازة</span><span class="lg fut">أيام قادمة (غير محسوبة)</span></div>
     <table class="as-t ${rows.length > 14 ? 'dense' : ''} ${mo ? 'mo' : ''}"><thead><tr><th class="no">م</th><th class="nm">اسم الطالب</th>${cols.map(d => `<th>${dh(d)}</th>`).join('')}<th>الحضور</th><th>الغياب</th><th>النسبة</th><th>التقدير</th></tr></thead>
@@ -171,7 +172,7 @@ function attDaySheet(r) {
   const list = attStudents(r.g), rs = (ATT.data[r.date] || []).filter(x => !r.ses || x.session === r.ses), by = Object.fromEntries(rs.map(x => [x.studentId, x]));
   const tm = t => { if (!t) return '—'; const [h, m] = String(t).split(':'); return AD((+h % 12 || 12) + ':' + m); },  hasScore = rs.some(x => x.score !== null), CL = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(c => attCfg(r.g).cols.includes(c[0])), NC = 5 - 3 + CL.length;
   const title = `قائمة الحضور والإنجاز اليومي${r.ses ? ' – ' + esc(r.ses) : ''}`;
-  return `<div class="as">${sheetHead(orgName(r.g), title)}
+  return `<div class="as">${sheetHead(orgName(r.g), title, r.g)}
     <div class="as-per">${DAYN[parse(r.date).getDay()]} ${AD(parse(r.date).getDate())}/${AD(parse(r.date).getMonth() + 1)}/${AD(parse(r.date).getFullYear())}</div>
     <table class="as-t day ${list.length > 14 ? 'dense' : ''}"><thead><tr><th class="no"></th><th class="nm">اسم الطالب</th><th>الحضور</th><th>وقت الحضور</th><th>وقت الانصراف</th>${CL.map(([k, l]) => `<th>${l}</th>`).join('')}${hasScore ? '<th>الدرجة</th>' : ''}</tr></thead>
     <tbody>${list.map((s, i) => { const x = by[s.id], dv = attDay(s.id, r.date, rs); if (!x || (x.status === 'absent' && dv === 'present')) return dv === 'present' ? `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${yn(true)}</td>${'<td>—</td>'.repeat(NC + (hasScore ? 1 : 0))}</tr>` : `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(NC + 1 + (hasScore ? 1 : 0))}</tr>`;
@@ -188,7 +189,7 @@ function recWeekSheet(r, ws) {
     const col = { 'ممتاز': '#9ccf6b', 'جيد جداً': '#8cc4ee', 'جيد': '#f5d547', 'مقبول': '#f6b26b', 'إعادة': '#f06a60' }[gName] || '#eee';
     return { s, mine, ay: mine.reduce((x, y) => x + ayahs(y), 0), pg: mine.reduce((x, y) => x + (y.redo ? 0 : rPages(y)), 0), gName: gName || '—', col };
   });
-  return `<div class="as">${sheetHead(orgName(r.g), 'تقرير التسميع الأسبوعي')}
+  return `<div class="as">${sheetHead(orgName(r.g), 'تقرير التسميع الأسبوعي', r.g)}
     <div class="as-per">الفترة: ${DAYN[days[0].getDay()]} ${AD(days[0].getDate())}/${AD(days[0].getMonth() + 1)} إلى ${DAYN[days[days.length - 1].getDay()]} ${AD(days[days.length - 1].getDate())}/${AD(days[days.length - 1].getMonth() + 1)}</div>
     <div class="as-leg"><span>✅ سمّع (والرقم عدد الصفحات)</span><span>— لم يسمّع</span></div>
     <table class="as-t ${rows.length > 14 ? 'dense' : ''}"><thead><tr><th class="no">م</th><th class="nm">اسم الطالب</th>${days.map(d => `<th>${DAYN[d.getDay()]}<small>${AD(d.getDate())}/${AD(d.getMonth() + 1)}</small></th>`).join('')}<th>التسميعات</th><th>الآيات</th><th>الصفحات</th><th>التقدير</th></tr></thead>
@@ -198,7 +199,7 @@ function recWeekSheet(r, ws) {
 /* ---------- الأحداث ---------- */
 Object.assign(acts, {
   'att-g': id => { st.att.g = id; lsSet('tahfidh_att_g', id); attInit(); render(); },
-  'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const c = attCfg(st.att.g); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
+  'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const sg = db.students.find(x => x.id == id), c = attCfg((sg && sg.group) || st.att.g); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
   'att-chk': (id, el) => { const r = st.att.rows[+id], f = el.dataset.f; r[f] = r[f] ? 0 : 1; render(); },
   'att-all': () => { Object.values(st.att.rows).forEach(r => { r.status = 'present'; }); render(); },
   'off-open': () => offModal(),
