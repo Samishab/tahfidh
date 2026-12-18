@@ -57,7 +57,7 @@ session_start();
 require __DIR__ . '/billing.php';
 
 // حماية CSRF: الطلبات المعدِّلة تتطلب ترويسة مخصصة لا يمكن لموقع آخر إرسالها
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_SERVER['HTTP_X_TAHFIDH'] ?? '') !== '1') fail('طلب غير مصرح', 403);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_GET['r'] ?? '') !== 'hotmart_webhook' && ($_SERVER['HTTP_X_TAHFIDH'] ?? '') !== '1') fail('طلب غير مصرح', 403);
 
 function schoolBlocked(?int $sid): ?string {
     if (!$sid) return null;
@@ -669,6 +669,37 @@ try {
         if (!$sid || !canSee($u, $sid)) fail('غير مصرح', 403);
         q('UPDATE ext_ijazat SET deleted_at=NOW(), deleted_by=? WHERE id=?', [$u['id'], $id]);
         audit('ext_ijaza_delete', 'student:' . $sid, 'ext:' . $id);
+        out(['ok' => true]);
+    }
+    case 'hotmart_webhook': {   // إشعارات Hotmart (تُستدعى من /hotmart/webhook.php)
+        ensureBilling(); $raw = file_get_contents('php://input') ?: ''; $d = json_decode($raw, true); if (!is_array($d)) out(['ok' => false], 400);
+        $tok = decSecret(setting('hotmart_hottok')); $got = (string)($_SERVER['HTTP_X_HOTMART_HOTTOK'] ?? ($d['hottok'] ?? ''));
+        if ($tok === '' || !hash_equals($tok, $got)) out(['error' => 'unauthorized'], 401);
+        $ev = (string)($d['event'] ?? ''); $x = $d['data'] ?? []; $pur = $x['purchase'] ?? []; $buyer = $x['buyer'] ?? [];
+        $tx = (string)($pur['transaction'] ?? ''); $evid = (string)($d['id'] ?? ($tx . ':' . $ev));
+        $email = strtolower(trim((string)($buyer['email'] ?? ($x['subscriber']['email'] ?? ''))));
+        $subCode = (string)($x['subscription']['subscriber']['code'] ?? ($x['subscriber']['code'] ?? ''));
+        $ref = $subCode !== '' ? $subCode : $tx;
+        $ins = db()->prepare('INSERT IGNORE INTO payment_events (provider,event_id,event_type,payload) VALUES (?,?,?,?)');
+        $ins->execute(['hotmart', mb_substr($evid, 0, 120), $ev, mb_substr($raw, 0, 60000)]);
+        if ($ins->rowCount() === 0) out(['ok' => true, 'duplicate' => true]);               // نفس الحدث وصل مرتين
+        $res = 'ignored'; $offer = (string)($pur['offer']['code'] ?? ''); $map = planCfg()['offers'][$offer] ?? null;
+        $sch = $email !== '' ? (int)q("SELECT school_id FROM users WHERE email=? AND school_id IS NOT NULL AND role IN ('school_admin','teacher') ORDER BY (role='school_admin') DESC LIMIT 1", [$email])->fetchColumn() : 0;
+        if (in_array($ev, ['PURCHASE_APPROVED', 'PURCHASE_COMPLETE'], true) && $map) {
+            [$plan, $per] = $map; $int = $per === 'year' ? '1 YEAR' : '1 MONTH';
+            $old = $ref !== '' ? q("SELECT * FROM subscriptions WHERE source='hotmart' AND ext_ref=?", [$ref])->fetch() : null;
+            if ($old) { q("UPDATE subscriptions SET plan=?, period=?, status='active', grace_until=NULL, ends_at=DATE_ADD(GREATEST(COALESCE(ends_at,CURDATE()),CURDATE()), INTERVAL $int) WHERE id=?", [$plan, $per, $old['id']]); $res = 'renewed'; }
+            elseif ($sch) { q("INSERT INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,buyer_email) VALUES (?,?,?,'active',CURDATE(),DATE_ADD(CURDATE(), INTERVAL $int),'hotmart',?,?)", [$sch, $plan, $per, $ref ?: $evid, $email]); $res = 'activated'; }
+            else $res = 'no-account:' . $email;
+        } elseif ($ev === 'PURCHASE_DELAYED') {
+            q("UPDATE subscriptions SET status='grace', grace_until=DATE_ADD(CURDATE(), INTERVAL " . (int)planCfg()['grace_days_failed_payment'] . " DAY) WHERE source='hotmart' AND ext_ref=? AND status='active'", [$ref]); $res = 'grace';
+        } elseif (in_array($ev, ['PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK'], true)) {
+            q("UPDATE subscriptions SET status='refunded', ends_at=CURDATE() WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'refunded';
+        } elseif ($ev === 'SUBSCRIPTION_CANCELLATION') {
+            q("UPDATE subscriptions SET note='ألغى المشترك التجديد — يستمر حتى نهاية المدة' WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'canceled';
+        }
+        q('UPDATE payment_events SET result=? WHERE provider=? AND event_id=?', [mb_substr($res, 0, 200), 'hotmart', mb_substr($evid, 0, 120)]);
+        audit('hotmart_' . strtolower($ev), $res, 'school:' . $sch);
         out(['ok' => true]);
     }
     case 'sub_status': {   // صفحة «اشتراكي»: الباقة والاستخدام والحدود
@@ -1521,7 +1552,7 @@ try {
     case 'settings_get': {
         need('admin'); $g = fn(array $ks) => array_combine($ks, array_map('cfgv', $ks));
         $gw = fn($c) => ['on' => cfgv("gw_{$c}_on") === '1', 'url' => cfgv("gw_{$c}_url"), 'method' => cfgv("gw_{$c}_method"), 'body' => cfgv("gw_{$c}_body"), 'has_headers' => decSecret(cfgv("gw_{$c}_headers")) !== ''];
-        out(['auth' => $g(['reg_open', 'login_password', 'login_otp_email', 'login_otp_wa', 'login_otp_sms', 'otp_ttl', 'otp_max_attempts', 'otp_cooldown', 'otp_hour_limit', 'otp_message', 'phone_cc']),
+        out(['billing' => ['hottok_set' => setting('hotmart_hottok') !== '', 'hint' => setting('hotmart_hint')], 'auth' => $g(['reg_open', 'login_password', 'login_otp_email', 'login_otp_wa', 'login_otp_sms', 'otp_ttl', 'otp_max_attempts', 'otp_cooldown', 'otp_hour_limit', 'otp_message', 'phone_cc']),
             'platform' => $g(['platform_name', 'platform_tagline', 'platform_waqf', 'about_text', 'contact_email', 'platform_logo', 'beta_badge', 'beta_note', 'week_start', 'announce_on', 'announce_title', 'announce_text', 'announce_audience']), 'wa' => $gw('wa'), 'sms' => $gw('sms')]);
     }
     case 'settings_save': {
@@ -1549,6 +1580,9 @@ try {
             if ($url !== '' && !preg_match('#^https?://[^\s]+$#i', $url)) fail('رابط البوابة غير صحيح');
             $set = ["gw_{$grp}_on" => $bool('on'), "gw_{$grp}_url" => $url, "gw_{$grp}_method" => $m, "gw_{$grp}_body" => mb_substr((string)($v['body'] ?? ''), 0, 2000)];
             $hd = (string)($v['headers'] ?? ''); if (!empty($v['clear_headers'])) $set["gw_{$grp}_headers"] = ''; elseif (trim($hd) !== '') $set["gw_{$grp}_headers"] = encSecret(mb_substr($hd, 0, 2000));
+        } elseif ($grp === 'billing') {
+            $ht = trim((string)($v['hottok'] ?? '')); if ($ht === '') fail('الصق رمز hottok');
+            $set = ['hotmart_hottok' => encSecret(mb_substr($ht, 0, 200)), 'hotmart_hint' => '…' . mb_substr($ht, -3)];
         } else fail('مجموعة غير معروفة');
         foreach ($set as $k => $val) setSetting($k, (string)$val);
         audit('settings_save', $grp);

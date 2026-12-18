@@ -126,6 +126,12 @@ function secPlatform() {
       <div><label class="f">النص</label><textarea name="announce_text" rows="3" maxlength="600">${esc(p.announce_text)}</textarea></div>
       <div><label class="f">يظهر لـ</label><select name="announce_audience"><option value="all" ${p.announce_audience === 'all' ? 'selected' : ''}>الجميع</option><option value="staff" ${p.announce_audience === 'staff' ? 'selected' : ''}>المعلمين والمدراء</option><option value="parents" ${p.announce_audience === 'parents' ? 'selected' : ''}>أولياء الأمور</option></select></div>
       <button class="btn block">حفظ</button>
+    </form></div>
+  <div class="card"><h3>💳 الدفع (Hotmart)</h3>
+    <form id="adm_billing" class="gap">
+      <p class="hint" style="margin:0">رابط الويب هوك: <b dir="ltr">${esc(location.origin)}/hotmart/webhook.php</b> — في Hotmart: الأدوات ← Webhook.</p>
+      <div><label class="f">رمز hottok ${((S.billing || {}).hottok_set) ? `<span class="hint">مضبوط ${esc(S.billing.hint || '')}</span>` : '<span class="hint" style="color:#b3261e">غير مضبوط: الإشعارات مرفوضة</span>'}</label><input type="password" name="hottok" autocomplete="off" dir="ltr" placeholder="الصق رمزاً جديداً للتغيير"></div>
+      <button class="btn block">حفظ الرمز</button>
     </form></div>`;
 }
 
@@ -197,6 +203,8 @@ document.addEventListener('submit', async e => {
         from_email: f.elements.from_email.value, from_name: f.elements.from_name.value, site_url: f.elements.site_url.value });
     } else if (f.id === 'adm_wa' || f.id === 'adm_sms') {
       await api('settings_save', { group: f.id.slice(4), values: { on: ck('on'), url: f.elements.url.value, method: f.elements.method.value, body: f.elements.body.value, headers: f.elements.headers.value, clear_headers: ck('clear_headers') } });
+    } else if (f.id === 'adm_billing') {
+      await api('settings_save', { group: 'billing', values: { hottok: f.elements.hottok.value } }); f.elements.hottok.value = ''; toast('تم حفظ الرمز ✔'); await refresh();
     } else if (f.id === 'adm_platform') {
       ['platform_name', 'platform_tagline', 'platform_waqf', 'about_text', 'contact_email', 'beta_badge', 'beta_note', 'announce_title', 'announce_text', 'announce_audience'].forEach(k => { v[k] = f.elements[k].value; });
       v.week_start = +f.elements.week_start.value; v.announce_on = ck('announce_on');

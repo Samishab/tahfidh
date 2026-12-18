@@ -35,9 +35,10 @@ return [
         ],
     ],
 
+    'offers' => ['1x74nv4u' => ['teacher', 'month'], 'nxm8m9pn' => ['teacher', 'year'], 'v9of8ex3' => ['school', 'month'], '1foiidlt' => ['school', 'year']],
     // روابط الدفع (Hotmart) — تُملأ لاحقاً من جهة المالك. المفتاح: الباقة ثم الدورة.
     'pay_links' => [
-        'teacher' => ['month' => '', 'year' => ''],
-        'school'  => ['month' => '', 'year' => ''],
+        'teacher' => ['month' => 'https://pay.hotmart.com/E109041744T?off=1x74nv4u', 'year' => 'https://pay.hotmart.com/E109041744T?off=nxm8m9pn'],
+        'school'  => ['month' => 'https://pay.hotmart.com/E109041744T?off=v9of8ex3', 'year' => 'https://pay.hotmart.com/E109041744T?off=1foiidlt'],
     ],
 ];
