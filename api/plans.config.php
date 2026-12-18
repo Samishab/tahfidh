@@ -1,0 +1,43 @@
+<?php
+/* إعدادات الباقات والحدود — عدّل الأرقام هنا فقط، ولا تكتبها داخل الكود.
+   null = غير محدود. الأسعار بالريال السعودي (للعرض فقط؛ السعر الفعلي يُحدَّد في Hotmart). */
+return [
+    // تاريخ بدء تطبيق الحدود. قبله لا يُمنع أحد (مهلة المستخدمين الحاليين)، وتُعرض لهم الأرقام فقط.
+    // مفتاح enforce = false يوقف التطبيق كلياً مهما كان التاريخ.
+    'enforce' => true,
+    'enforce_from' => '2027-02-16',          // ٦٠ يوماً من تاريخ إطلاق النظام (2026-12-18)
+    'grace_days_failed_payment' => 7,        // مهلة السماح بعد فشل الدفع قبل التحويل للقراءة فقط
+    'trial_days' => 14,                      // تجربة بكل ميزات باقة «مدرسة» ثم العودة للمجانية
+    'trial_plan' => 'school',
+    'launch_offer' => ['slots' => 50, 'note' => 'سعر ثابت لأول سنة'],
+    'referral_bonus_days' => 30,
+
+    'plans' => [
+        'free' => [
+            'name' => 'مجانية', 'price_month' => 0, 'price_year' => 0,
+            'limits' => ['teachers' => 0, 'halaqat' => 1, 'students' => 10],
+            'features' => ['certificates' => false, 'period_reports' => false, 'parent_student_roles' => false, 'stats' => false],
+        ],
+        'teacher' => [
+            'name' => 'معلم', 'price_month' => 19, 'price_year' => 190,
+            'limits' => ['teachers' => 0, 'halaqat' => 3, 'students' => 40],
+            'features' => ['certificates' => true, 'period_reports' => true, 'parent_student_roles' => false, 'stats' => false],
+        ],
+        'school' => [
+            'name' => 'مدرسة / جمعية', 'price_month' => 99, 'price_year' => 990,
+            'limits' => ['teachers' => 10, 'halaqat' => 20, 'students' => 200],
+            'features' => ['certificates' => true, 'period_reports' => true, 'parent_student_roles' => true, 'stats' => true],
+        ],
+        'enterprise' => [
+            'name' => 'مؤسسات', 'price_month' => null, 'price_year' => null,
+            'limits' => ['teachers' => null, 'halaqat' => null, 'students' => null],
+            'features' => ['certificates' => true, 'period_reports' => true, 'parent_student_roles' => true, 'stats' => true],
+        ],
+    ],
+
+    // روابط الدفع (Hotmart) — تُملأ لاحقاً من جهة المالك. المفتاح: الباقة ثم الدورة.
+    'pay_links' => [
+        'teacher' => ['month' => '', 'year' => ''],
+        'school'  => ['month' => '', 'year' => ''],
+    ],
+];

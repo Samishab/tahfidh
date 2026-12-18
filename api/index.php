@@ -54,6 +54,7 @@ ini_set('session.use_strict_mode', '1');
 session_name('tahfidh_sid');
 session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
 session_start();
+require __DIR__ . '/billing.php';
 
 // حماية CSRF: الطلبات المعدِّلة تتطلب ترويسة مخصصة لا يمكن لموقع آخر إرسالها
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_SERVER['HTTP_X_TAHFIDH'] ?? '') !== '1') fail('طلب غير مصرح', 403);
@@ -670,6 +671,12 @@ try {
         audit('ext_ijaza_delete', 'student:' . $sid, 'ext:' . $id);
         out(['ok' => true]);
     }
+    case 'sub_status': {   // صفحة «اشتراكي»: الباقة والاستخدام والحدود
+        $u = need('admin', 'school_admin');
+        $sid = $u['role'] === 'admin' ? (int)($_GET['school_id'] ?? 0) : (int)$u['school_id'];
+        if (!$sid) fail('اختر المدرسة');
+        out(subStatus($sid));
+    }
     case 'hq_list': {      // الحلقات وإعدادات التحضير لمدرسة الحساب
         $u = need('admin', 'school_admin', 'teacher'); ensureHq();
         $sid = $u['role'] === 'admin' ? (int)($_GET['school_id'] ?? 0) : (int)$u['school_id'];
@@ -688,7 +695,7 @@ try {
             if (!$old || !mgrOwns($u, $old['school_id'])) fail('غير مصرح', 403);
             q('UPDATE halaqat SET name=? WHERE id=?', [$name, $id]);
             q('UPDATE students SET grp=? WHERE school_id=? AND grp=?', [$name, $old['school_id'], $old['name']]);
-        } else { q('INSERT INTO halaqat (school_id,name,created_by) VALUES (?,?,?)', [$sid, $name, $u['id']]); $id = (int)db()->lastInsertId(); }
+        } else { limitCheck($sid, 'halaqat'); q('INSERT INTO halaqat (school_id,name,created_by) VALUES (?,?,?)', [$sid, $name, $u['id']]); $id = (int)db()->lastInsertId(); }
         audit('halaqa_save', $name, 'halaqa:' . $id);
         out(['ok' => true, 'id' => $id]);
     }
@@ -707,6 +714,7 @@ try {
             if ($tid && !q("SELECT 1 FROM users WHERE id=? AND school_id=? AND (role='teacher' OR role='school_admin')", [$tid, $sc])->fetchColumn()) fail('المعلم غير صحيح');
             $mx = (int)q('SELECT max_students FROM schools WHERE id=?', [$sc])->fetchColumn(); $have = (int)q('SELECT COUNT(*) FROM students WHERE school_id=?', [$sc])->fetchColumn();
             if ($names && $mx && $have + count($names) > $mx) fail('تجاوز الحد الأقصى المسموح من الطلاب (' . $mx . ')');
+            if ($names) limitCheck($sc, 'students', count($names));
             foreach ($names as $n) {
                 q("INSERT INTO students (name,school_id,teacher_id,grp,program) VALUES (?,?,?,?,'hifz')", [$n, $sc, $tid ?: null, $h['name']]);
                 if ($tid) q('INSERT INTO student_teacher (student_id,teacher_id) VALUES (?,?)', [(int)db()->lastInsertId(), $tid]);
@@ -917,6 +925,7 @@ try {
                 q('UPDATE students s SET s.teacher_id=(SELECT MIN(st.teacher_id) FROM student_teacher st WHERE st.student_id=s.id) WHERE s.teacher_id=?', [$id]);
             }
         } else {
+            if ($role === 'teacher' && $school) limitCheck((int)$school, 'teachers');
             if ($newSolo) { q('INSERT INTO schools (name) VALUES (?)', [str('school_name', 120) ?: ('حلقة ' . $name)]); $school = (int)db()->lastInsertId(); }
             $pw = genPass(); $isParent = $role === 'parent'; $byMail = $isParent && $email !== '';
             q('INSERT INTO users (username,name,role,school_id,email,phone,pass_hash,qiraat,solo,must_change) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -1010,6 +1019,7 @@ try {
         if ($id && !$old) fail('الطالب غير موجود', 404);
         if ($old && !mgrOwns($me, $old['school_id'])) fail('غير مصرح', 403);
         if (!$old) {                                                          // حدّ الطلاب في باقة الحلقة
+            limitCheck((int)$school, 'students');
             $mx = (int)q('SELECT max_students FROM schools WHERE id=?', [$school])->fetchColumn();
             if ($mx && (int)q('SELECT COUNT(*) FROM students WHERE school_id=?', [$school])->fetchColumn() >= $mx) fail('بلغت الحلقة الحد الأقصى المسموح من الطلاب (' . $mx . ')');
         }
