@@ -1,9 +1,10 @@
 <?php
 /* إعدادات الباقات والحدود — عدّل الأرقام هنا فقط، ولا تكتبها داخل الكود.
-   null = غير محدود. الأسعار بالريال السعودي (للعرض فقط؛ السعر الفعلي يُحدَّد في Hotmart). */
+   null = غير محدود. الأسعار بالدولار (مطابقة Hotmart؛ السعر الفعلي يُحدَّد في Hotmart). */
 return [
     // تاريخ بدء تطبيق الحدود. قبله لا يُمنع أحد (مهلة المستخدمين الحاليين)، وتُعرض لهم الأرقام فقط.
     // مفتاح enforce = false يوقف التطبيق كلياً مهما كان التاريخ.
+    'currency' => '$',
     'enforce' => true,
     'enforce_from' => '2027-02-16',          // ٦٠ يوماً من تاريخ إطلاق النظام (2026-12-18)
     'grace_days_failed_payment' => 7,        // مهلة السماح بعد فشل الدفع قبل التحويل للقراءة فقط
@@ -19,12 +20,12 @@ return [
             'features' => ['certificates' => false, 'period_reports' => false, 'parent_student_roles' => false, 'stats' => false],
         ],
         'teacher' => [
-            'name' => 'معلم', 'price_month' => 19, 'price_year' => 190,
+            'name' => 'معلم', 'price_month' => 5, 'price_year' => 51,
             'limits' => ['teachers' => 0, 'halaqat' => 3, 'students' => 40],
             'features' => ['certificates' => true, 'period_reports' => true, 'parent_student_roles' => false, 'stats' => false],
         ],
         'school' => [
-            'name' => 'مدرسة / جمعية', 'price_month' => 99, 'price_year' => 990,
+            'name' => 'مدرسة / جمعية', 'price_month' => 26, 'price_year' => 264,
             'limits' => ['teachers' => 10, 'halaqat' => 20, 'students' => 200],
             'features' => ['certificates' => true, 'period_reports' => true, 'parent_student_roles' => true, 'stats' => true],
         ],

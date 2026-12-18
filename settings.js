@@ -23,7 +23,7 @@ function settingsHub() {
       sec('myschool', '🕌', db.me.solo ? 'بيانات الحلقة' : 'بيانات المدرسة', 'الاسم والشعار'),
       !db.me.solo && sec('teacher', '👨‍🏫', 'المعلمون', cnt('teacher') + ' معلم ورواياتهم'),
       sec('parent', '👪', 'أولياء الأمور', cnt('parent') + ' حساب'),
-      sec('halaqat', '🕌', 'الطلاب والحلقات', 'إنشاء الحلقات ونسب الطلاب'), sec('attcfg', '⚙️', 'إعدادات التحضير', 'الأيام والتقديرات'),
+      sec('halaqat', '🕌', 'الطلاب والحلقات', 'إنشاء الحلقات ونسب الطلاب'), sec('attcfg', '⚙️', 'إعدادات التحضير', 'الأيام والتقديرات'), sec('mysub', '💳', 'اشتراكي', 'الباقة والاستخدام والترقية'),
       setTile('nav', 'attendance', '✅', 'التحضير', 'حضور وغياب الطلاب'), setTile('nav', 'attreports', '🗂', 'كشوف الحلقة', 'حضور وتسميع للطباعة'),
       !db.me.solo && sec('requests', '📨', 'طلبات التسجيل', 'مراجعة وموافقة', db.requests.length),
       setTile('chat-cfg', '', '💬', 'صلاحيات المراسلة', 'من يراسل من')]);
@@ -60,14 +60,14 @@ function ijListSection() {
   return `<div class="card"><h3>📜 الإجازات الصادرة (${list.length})</h3>${list.length ? `<div class="tiles">${list.map(i => `<div class="tile plat" data-act="ij-open" data-id="${i.id}"><span>📜</span><div><b>${esc(i.student)}</b><small>${esc(i.title)} • ${esc(i.date)}${i.status === 'pending' ? ' • ⏳ بانتظار الاعتماد' : ''}</small></div></div>`).join('')}</div>` : empty('📜', 'لا توجد إجازات صادرة. تُصدر من صفحة الطالب الحافظ.')}</div>`;
 }
 
-const SEC_TITLES = { riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الطلاب والحلقات', attcfg: 'إعدادات التحضير' };
+const SEC_TITLES = { mysub: 'اشتراكي', riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الطلاب والحلقات', attcfg: 'إعدادات التحضير' };
 const OWN_SECS = ['riwayat', 'ijlist', 'profile'];
 
 function viewSettingsHub() {
   if (staff()) ijLoad();
   const k = st.sec;
   if (!k || (!OWN_SECS.includes(k) && !isMgr())) return settingsHub();
-  const body = k === 'riwayat' ? riwayatSection() : k === 'ijlist' ? ijListSection() : k === 'profile' ? profileSection() : k === 'halaqat' ? halaqatSection() : k === 'attcfg' ? attCfgSection() : manageSection();
+  const body = k === 'riwayat' ? riwayatSection() : k === 'ijlist' ? ijListSection() : k === 'profile' ? profileSection() : k === 'halaqat' ? halaqatSection() : k === 'attcfg' ? attCfgSection() : k === 'mysub' ? mySubSection() : manageSection();
   return `<div class="sec-h"><button class="btn light sm auto" data-act="set-open" data-id="">→ الإعدادات</button><b>${SEC_TITLES[k] || ''}</b></div>${body}`;
 }
 
@@ -123,4 +123,31 @@ function todayDonut() {
 }
 function viewToday() {
   return `<div class="sec-h"><button class="btn light sm auto" data-act="nav" data-id="home">→ الرئيسية</button><b>طلاب اليوم</b></div>${todayCard()}`;
+}
+
+/* ---------- اشتراكي ---------- */
+const SUB = { d: null, loading: false, per: 'month' };
+function subLoad(force) {
+  if ((SUB.d && !force) || SUB.loading) return; SUB.loading = true;
+  api('sub_status').then(r => { SUB.d = r; SUB.loading = false; render(); }).catch(e => { SUB.loading = false; SUB.d = { error: e.message }; render(); });
+}
+function mySubSection() {
+  subLoad(); const d = SUB.d; if (!d) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`; if (d.error) return `<div class="card"><div class="info err">${esc(d.error)}</div></div>`;
+  const NA = { students: 'الطلاب', halaqat: 'الحلقات', teachers: 'المعلمون' }, fd = x => x ? AD(x) : '—';
+  const bar = k => { const l = d.limits[k], u = d.usage[k]; if (l === null) return `<div class="hint">${NA[k]}: ${AD(u)} (غير محدود)</div>`; const p = l ? Math.min(100, Math.round(u * 100 / l)) : (u ? 100 : 0);
+    return `<div style="margin:8px 0"><div style="display:flex;justify-content:space-between"><span>${NA[k]}</span><b>${AD(u)} من ${AD(l)}</b></div><div style="height:8px;background:#e8efe9;border-radius:6px"><i style="display:block;height:8px;width:${p}%;border-radius:6px;background:${u > l ? '#d9822b' : '#2f7d4f'}"></i></div></div>`; };
+  const s = d.sub, em = (db.me && db.me.email) || '', link = (pl, per) => { const u = d.pay_links[pl] && d.pay_links[pl][per]; return u ? u + (u.includes('?') ? '&' : '?') + 'email=' + encodeURIComponent(em) : ''; };
+  const st0 = !s ? 'مجانية' : s.status === 'grace' ? `في مهلة السماح حتى ${fd(s.grace_until)}` : s.status === 'trial' ? 'تجربة' : 'فعّالة';
+  return `
+  <div class="card"><h3>💳 باقتي: ${esc(d.plan_name)}</h3>
+    <p class="hint" style="margin:0 0 6px">الحالة: <b>${st0}</b>${s && s.ends_at ? ` — ${s.status === 'active' ? 'تجديدها/انتهاؤها' : 'تنتهي'} في ${fd(s.ends_at)}` : ''}</p>
+    ${['students', 'halaqat', 'teachers'].map(bar).join('')}
+    ${d.over.length ? `<div class="info" style="margin-top:8px">استخدامك يتجاوز حدود باقتك الحالية. ${d.enforced ? 'لا يمكن الإضافة حتى تُرقّي الباقة' : 'سيبدأ تطبيق الحدود بعد ' + fd(d.enforce_from)}، وبياناتك كلها محفوظة.</div>` : ''}</div>
+  <div class="card"><h3>⬆️ الترقية</h3>
+    <div class="seg"><button class="${SUB.per === 'month' ? 'on' : ''}" data-act="sub-per" data-id="month">شهري</button><button class="${SUB.per === 'year' ? 'on' : ''}" data-act="sub-per" data-id="year">سنوي (شهران مجاناً)</button></div>
+    ${['teacher', 'school'].map(k => { const p = d.plans[k], pr = SUB.per === 'year' ? p.price_year : p.price_month, url = link(k, SUB.per), cur = d.plan === k;
+      return `<div style="border:1px solid #dfe8e1;border-radius:12px;padding:10px;margin-top:10px"><b>${esc(p.name)}</b> — ${AD(pr)} ${d.currency || '$'} / ${SUB.per === 'year' ? 'سنة' : 'شهر'}
+        <div class="hint">${AD(p.limits.halaqat)} حلقات • ${AD(p.limits.students)} طالباً${p.limits.teachers ? ' • ' + AD(p.limits.teachers) + ' معلمين' : ''}</div>
+        ${cur ? '<div class="hint">باقتك الحالية ✔</div>' : url ? `<a class="btn block gold" style="margin-top:8px" href="${esc(url)}" target="_blank" rel="noopener">اشترك في «${esc(p.name)}»</a>` : '<div class="hint">الرابط غير متاح</div>'}</div>`; }).join('')}
+    <p class="hint" style="margin:10px 0 0">الدفع عبر Hotmart (بطاقة، PayPal، Apple Pay، Google Pay). استخدم نفس بريد حسابك (${esc(em) || 'بريدك'}) عند الدفع ليُفعَّل الاشتراك تلقائياً. بياناتك لا تُحذف أبداً عند انتهاء الاشتراك.</p></div>`;
 }

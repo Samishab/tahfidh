@@ -49,7 +49,7 @@ function subStatus(int $sid): array {
     $c = planCfg(); $k = schoolPlanKey($sid); $sub = schoolSub($sid); $u = schoolUsage($sid); $p = $c['plans'][$k];
     $over = []; foreach (['students', 'halaqat', 'teachers'] as $kd) { $l = $p['limits'][$kd] ?? null; if ($l !== null && $u[$kd] > $l) $over[] = $kd; }
     return ['plan' => $k, 'plan_name' => $p['name'], 'sub' => $sub ? ['status' => $sub['status'], 'period' => $sub['period'], 'ends_at' => $sub['ends_at'], 'grace_until' => $sub['grace_until'], 'source' => $sub['source']] : null,
-        'limits' => $p['limits'], 'usage' => $u, 'features' => $p['features'], 'over' => $over, 'enforced' => billingEnforced(), 'enforce_from' => $c['enforce_from'],
+        'limits' => $p['limits'], 'usage' => $u, 'features' => $p['features'], 'over' => $over, 'enforced' => billingEnforced(), 'currency' => $c['currency'] ?? '$', 'enforce_from' => $c['enforce_from'],
         'plans' => array_map(fn($x) => ['name' => $x['name'], 'price_month' => $x['price_month'], 'price_year' => $x['price_year'], 'limits' => $x['limits']], $c['plans']),
         'pay_links' => $c['pay_links']];
 }

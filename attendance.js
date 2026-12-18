@@ -198,6 +198,7 @@ function recWeekSheet(r, ws) {
 
 /* ---------- الأحداث ---------- */
 Object.assign(acts, {
+  'sub-per': id => { SUB.per = id; render(); },
   'att-g': id => { st.att.g = id; lsSet('tahfidh_att_g', id); attInit(); render(); },
   'att-st': (id, el) => { const r = st.att.rows[+id]; r.status = el.dataset.v; if (r.status !== 'absent') { if (r.lesson == null) { r.lesson = 1; r.review = 1; r.disc = 1; } const sg = db.students.find(x => x.id == id), c = attCfg((sg && sg.group) || st.att.g); if (!r.arrive) r.arrive = c.arrive || ''; if (!r.leave) r.leave = c.leave || ''; } render(); },
   'att-chk': (id, el) => { const r = st.att.rows[+id], f = el.dataset.f; r[f] = r[f] ? 0 : 1; render(); },
