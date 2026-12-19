@@ -773,6 +773,29 @@ try {
         if ($a['user_id'] && (int)q('SELECT school_id FROM users WHERE id=?', [$a['user_id']])->fetchColumn() === $sch) fail('لا يمكنك استخدام كود مسوّق من مدرستك');
         q("INSERT INTO school_aff (school_id,affiliate_id,set_by) VALUES (?,?, 'school')", [$sch, $a['id']]); out(['ok' => true]);
     }
+    case 'aff_me': {   // نافذة التسويق بالعمولة لأي مستخدم: رابطه وعملاؤه وعمولاته
+        $u = need(); ensureBilling(); q("UPDATE commissions SET status='payable' WHERE status='pending' AND payable_at<=CURDATE()");
+        $c = affCfg(); $terms = ['rate' => min($c['rate'], $c['max_rate']), 'cap_usd' => $c['cap'], 'hold' => $c['hold']];
+        $a = q('SELECT * FROM affiliates WHERE user_id=? ORDER BY id LIMIT 1', [$u['id']])->fetch();
+        if (!$a) out(['state' => 'none', 'terms' => $terms]);
+        if (!$a['active']) out(['state' => 'pending', 'terms' => $terms]);
+        $sch = q('SELECT s.id, s.name, sa.set_at FROM school_aff sa JOIN schools s ON s.id=sa.school_id WHERE sa.affiliate_id=? ORDER BY sa.set_at DESC', [$a['id']])->fetchAll();
+        $cm = q('SELECT school_id, sale_usd, rate, amount_usd, status, payable_at, paid_at, created_at FROM commissions WHERE affiliate_id=? ORDER BY id DESC', [$a['id']])->fetchAll();
+        $by = []; foreach ($cm as $x) $by[(int)$x['school_id']] = $x;
+        $plans = planCfg()['plans'];
+        $rows = array_map(function ($s) use ($by, $plans) { $k = schoolPlanKey((int)$s['id']); $cmx = $by[(int)$s['id']] ?? null;
+            return ['name' => $s['name'], 'since' => substr((string)$s['set_at'], 0, 10), 'plan' => $plans[$k]['name'] ?? $k, 'paid_plan' => $k !== 'free', 'commission' => $cmx ? (float)$cmx['amount_usd'] : null, 'cstatus' => $cmx['status'] ?? null]; }, $sch);
+        $sum = ['pending' => 0.0, 'payable' => 0.0, 'paid' => 0.0]; foreach ($cm as $x) if (isset($sum[$x['status']])) $sum[$x['status']] += (float)$x['amount_usd'];
+        $rt = $a['rate'] !== null ? min((float)$a['rate'], $c['max_rate']) : $terms['rate'];
+        out(['state' => 'active', 'code' => $a['code'], 'rate' => $rt, 'terms' => $terms, 'schools' => $rows, 'commissions' => $cm, 'sum' => $sum, 'count' => count($rows), 'subscribed' => count(array_filter($rows, fn($r) => $r['paid_plan']))]);
+    }
+    case 'aff_join': {   // طلب الانضمام لبرنامج التسويق: يُراجَع من الإدارة
+        $u = need(); ensureBilling();
+        if (q('SELECT 1 FROM affiliates WHERE user_id=?', [$u['id']])->fetchColumn()) fail('لديك طلب أو حساب تسويق من قبل');
+        do { $code = strtoupper(substr(str_shuffle('ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), 0, 6)); } while (q('SELECT 1 FROM affiliates WHERE code=?', [$code])->fetchColumn());
+        q('INSERT INTO affiliates (name,contact,code,user_id,rate,active,note) VALUES (?,?,?,?,NULL,0,?)', [$u['name'], ($u['email'] ?? '') ?: ($u['phone'] ?? ''), $code, $u['id'], 'طلب انضمام من المستخدم']);
+        audit('aff_join', $u['name'], 'user:' . $u['id']); out(['ok' => true]);
+    }
     case 'sub_status': {   // صفحة «اشتراكي»: الباقة والاستخدام والحدود
         $u = need('admin', 'school_admin');
         $sid = $u['role'] === 'admin' ? (int)($_GET['school_id'] ?? 0) : (int)$u['school_id'];

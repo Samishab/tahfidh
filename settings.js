@@ -35,6 +35,7 @@ function settingsHub() {
       setTile('ij-tpls', '', '🖋', 'نماذج الإجازة', 'النصوص والأسانيد والختم'),
       sec('ijlist', '📜', 'الإجازات الصادرة', pend ? pend + ' بانتظار الاعتماد' : IJ.list.length + ' إجازة', pend)]);
   }
+  if (!isAdmin()) groups += setGroup('🤝 التسويق بالعمولة', [sec('myaff', '💰', 'التسويق بالعمولة', 'رابطك وعملاؤك وعمولاتك')]);
   groups += setGroup('👤 حسابي', [sec('profile', '🔑', 'الملف الشخصي', 'البريد وكلمة المرور'), setTile('feedback', '', '💬', 'تواصل واقتراحات', 'رأيك يهمنا'), setTile('logout', '', '🚪', 'تسجيل الخروج', '')]);
   return me + groups;
 }
@@ -60,16 +61,19 @@ function ijListSection() {
   return `<div class="card"><h3>📜 الإجازات الصادرة (${list.length})</h3>${list.length ? `<div class="tiles">${list.map(i => `<div class="tile plat" data-act="ij-open" data-id="${i.id}"><span>📜</span><div><b>${esc(i.student)}</b><small>${esc(i.title)} • ${esc(i.date)}${i.status === 'pending' ? ' • ⏳ بانتظار الاعتماد' : ''}</small></div></div>`).join('')}</div>` : empty('📜', 'لا توجد إجازات صادرة. تُصدر من صفحة الطالب الحافظ.')}</div>`;
 }
 
-const SEC_TITLES = { subs: 'الاشتراكات والمدفوعات', aff: 'الشركاء والإحالة', mysub: 'اشتراكي', riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الطلاب والحلقات', attcfg: 'إعدادات التحضير' };
-const OWN_SECS = ['riwayat', 'ijlist', 'profile'];
+const SEC_TITLES = { subs: 'الاشتراكات والمدفوعات', aff: 'الشركاء والإحالة', mysub: 'اشتراكي', myaff: 'التسويق بالعمولة', riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الطلاب والحلقات', attcfg: 'إعدادات التحضير' };
+const OWN_SECS = ['riwayat', 'ijlist', 'profile', 'myaff'];
 
+function secBody(k) {
+  return k === 'riwayat' ? riwayatSection() : k === 'ijlist' ? ijListSection() : k === 'profile' ? profileSection() : k === 'halaqat' ? halaqatSection() : k === 'attcfg' ? attCfgSection() : k === 'mysub' ? mySubSection() : k === 'myaff' ? myAffSection() : manageSection();
+}
 function viewSettingsHub() {
   if (staff()) ijLoad();
-  if (isAdmin() && matchMedia('(min-width:960px)').matches) return admShell();
+  st.shell = !isAdmin();
+  if (matchMedia('(min-width:960px)').matches) return admShell();
   const k = st.sec;
   if (!k || (!OWN_SECS.includes(k) && !isMgr())) return settingsHub();
-  const body = k === 'riwayat' ? riwayatSection() : k === 'ijlist' ? ijListSection() : k === 'profile' ? profileSection() : k === 'halaqat' ? halaqatSection() : k === 'attcfg' ? attCfgSection() : k === 'mysub' ? mySubSection() : manageSection();
-  return `<div class="sec-h"><button class="btn light sm auto" data-act="set-open" data-id="">→ الإعدادات</button><b>${SEC_TITLES[k] || ''}</b></div>${body}`;
+  return `<div class="sec-h"><button class="btn light sm auto" data-act="set-open" data-id="">→ الإعدادات</button><b>${SEC_TITLES[k] || ''}</b></div><div class="adm" style="--ph:${navHue(k)}">${secBody(k)}</div>`;
 }
 
 /* ---------- متابعة طلاب اليوم (الرئيسية) ---------- */
@@ -90,6 +94,8 @@ function todayCard() {
 }
 
 Object.assign(acts, {
+  'aff-join': async () => { try { await api('aff_join', {}); toast('وصل طلبك ✔'); AFF.d = null; affLoad(true); } catch (e) { toast(e.message); } },
+  'aff-copy': async (id) => { try { await navigator.clipboard.writeText(id); toast('تم النسخ ✔'); } catch { prompt('انسخ:', id); } },
   'set-open': id => {
     st.sec = id || null;
     if (id && !OWN_SECS.includes(id)) st.mt = id;
@@ -161,9 +167,51 @@ const ADM_NAV = [
   ['العملاء', '#0f766e', [['schools', '🏫', 'المدارس'], ['solo', '🧑‍🏫', 'المعلمون المستقلون'], ['school_admin', '👔', 'مدراء المدارس'], ['teacher', '👨‍🏫', 'المعلمون'], ['parent', '👪', 'أولياء الأمور'], ['admin', '🛡', 'مدراء النظام']]],
   ['المبيعات', '#b45309', [['subs', '💳', 'الاشتراكات والمدفوعات'], ['aff', '🤝', 'الشركاء والعمولات']]],
   ['الإعدادات', '#475569', [['auth', '🔐', 'الدخول والرموز'], ['platform', '⚙️', 'المنصة والدفع'], ['audit', '🧾', 'السجل والنسخ']]]];
+/* قائمة جانبية لكل دور: [عنوان المجموعة، لونها، [[id، أيقونة، عنوان، (فعل مباشر)]]] */
+function navFor() {
+  if (isAdmin()) return ADM_NAV;
+  const r = role(), solo = db.me.solo, G = [];
+  if (r === 'school_admin') {
+    G.push([solo ? 'حلقتي' : 'مدرستي', '#0f766e', [['myschool', '🕌', solo ? 'بيانات الحلقة' : 'بيانات المدرسة'], !solo && ['teacher', '👨‍🏫', 'المعلمون'], ['parent', '👪', 'أولياء الأمور'], ['halaqat', '🕌', 'الطلاب والحلقات'], ['attcfg', '⚙️', 'إعدادات التحضير'], !solo && ['requests', '📨', 'طلبات التسجيل']].filter(Boolean)]);
+  }
+  if (staff()) G.push(['العمل اليومي', '#1d4ed8', [['attendance', '✅', 'التحضير', 'nav'], ['attreports', '🗂', 'كشوف الحلقة', 'nav']].concat(r === 'school_admin' ? [['', '💬', 'صلاحيات المراسلة', 'chat-cfg']] : [])]);
+  if (staff()) G.push(['الإقراء والإجازات', '#7c3aed', [['riwayat', '📚', 'رواياتي'], ['ijlist', '📜', 'الإجازات الصادرة'], ['', '🖋', 'نماذج الإجازة', 'ij-tpls']]]);
+  G.push(['المبيعات', '#b45309', [r === 'school_admin' && ['mysub', '💳', 'اشتراكي'], ['myaff', '💰', 'التسويق بالعمولة']].filter(Boolean)]);
+  G.push(['حسابي', '#475569', [['profile', '🔑', 'الملف الشخصي'], ['', '💬', 'تواصل واقتراحات', 'feedback'], ['', '🚪', 'تسجيل الخروج', 'logout']]]);
+  return G;
+}
+const navHue = k => { const g = navFor().find(x => x[2].some(i => i[0] === k)); return g ? g[1] : '#475569'; };
 function admShell() {
-  if (!st.sec || OWN_SECS.includes(st.sec)) { st.sec = 'overview'; st.mt = 'overview'; }
-  const k = st.sec, g = ADM_NAV.find(x => x[2].some(i => i[0] === k)), hue = g ? g[1] : '#1d4ed8';
-  const side = ADM_NAV.map(([t, col, items]) => `<div class="asg" style="--g:${col}"><div class="asg-h">${t}</div><div class="asg-i">${items.map(([id, ic, l]) => `<button class="${k === id ? 'on' : ''}" data-act="set-open" data-id="${id}">${ic} ${l}</button>`).join('')}</div></div>`).join('');
-  return `<div class="admshell"><aside>${side}</aside><section class="adm" style="--ph:${hue}">${manageSection()}</section></div>`;
+  const nav = navFor(), first = nav.flatMap(g => g[2]).find(i => i[0] && !i[3]);
+  if (isAdmin()) { if (!st.sec || OWN_SECS.includes(st.sec)) { st.sec = 'overview'; st.mt = 'overview'; } }
+  else if (!st.sec || !nav.some(g => g[2].some(i => i[0] === st.sec && !i[3]))) { st.sec = first[0]; st.mt = first[0]; }
+  const k = st.sec, hue = navHue(k);
+  const side = nav.map(([t, col, items]) => `<div class="asg" style="--g:${col}"><div class="asg-h">${t}</div><div class="asg-i">${items.map(([id, ic, l, act]) => act ? `<button data-act="${act}" data-id="${id}">${ic} ${l}</button>` : `<button class="${k === id ? 'on' : ''}" data-act="set-open" data-id="${id}">${ic} ${l}</button>`).join('')}</div></div>`).join('');
+  return `<div class="admshell"><aside>${side}</aside><section class="adm" style="--ph:${hue}">${isAdmin() ? manageSection() : secBody(k)}</section></div>`;
+}
+
+/* ---------- التسويق بالعمولة (لكل مستخدم) ---------- */
+const AFF = { d: null, loading: false };
+function affLoad(force) {
+  if ((AFF.d && !force) || AFF.loading) return; AFF.loading = true;
+  api('aff_me').then(r => { AFF.d = r; AFF.loading = false; render(); }).catch(e => { AFF.loading = false; AFF.d = { error: e.message }; render(); });
+}
+const usd = n => '$' + AD((+n || 0).toFixed(2).replace(/\.00$/, ''));
+function myAffSection() {
+  affLoad(); const d = AFF.d; if (!d) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`; if (d.error) return `<div class="card"><div class="info err">${esc(d.error)}</div></div>`;
+  const t = d.terms, terms = `<div class="card"><h3>📋 شروط البرنامج</h3><ul class="ab-ul"><li>عمولتك <b>${AD(t.rate)}%</b> من قيمة أول اشتراك مدفوع للمدرسة التي تحيلها، بحدٍّ أقصى <b>${usd(t.cap_usd)}</b> للعملية.</li><li>العمولة على أول دفعة فقط لكل مدرسة، ولا تتكرر مع التجديد.</li><li>تصير العمولة مستحقة بعد <b>${AD(t.hold)}</b> يوماً من الدفع (مدة الاسترداد)، وتُلغى إن استُرد المبلغ.</li><li>لا تُحتسب العمولة إن اشترك صاحب الرابط بنفسه أو كان من مدرستك.</li><li>تُحوَّل المستحقات من الإدارة، وتتواصل معك عبر بياناتك المسجلة.</li></ul></div>`;
+  if (d.state === 'none') return `<div class="card"><h3>💰 التسويق بالعمولة</h3><p style="margin:0 0 10px;line-height:1.9">انشر رابطك الخاص بين المدارس والمعلمين، واكسب عمولة عن كل مدرسة تشترك عن طريقك.</p><button class="btn gold block" data-act="aff-join">🚀 اطلب الانضمام للبرنامج</button></div>` + terms;
+  if (d.state === 'pending') return `<div class="card"><h3>⏳ طلبك قيد المراجعة</h3><p style="margin:0;line-height:1.9">وصل طلب انضمامك، وستُفعَّل نافذتك بعد موافقة الإدارة، وسيظهر هنا رابطك الخاص.</p></div>` + terms;
+  const link = location.origin + '/?ref=' + d.code, S = d.sum, stl = { pending: 'قيد الانتظار', payable: 'مستحقة', paid: 'مدفوعة', void: 'ملغاة' };
+  return `<div class="card"><h3>🔗 رابطك الخاص</h3><div class="info" style="text-align:start"><b dir="ltr" style="word-break:break-all;user-select:all">${esc(link)}</b></div>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn gold auto" data-act="aff-copy" data-id="${esc(link)}">📋 نسخ الرابط</button><button class="btn light auto" data-act="aff-copy" data-id="${esc(d.code)}">نسخ الرمز: <span dir="ltr">${esc(d.code)}</span></button></div>
+    <p class="hint" style="margin:8px 0 0">من يفتح الرابط ويسجّل مدرسته يُربط بك تلقائياً، أو يدخل رمزك في «اشتراكي». عمولتك: ${AD(d.rate)}%.</p></div>
+  <div class="kps" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px">
+    <div class="card kp"><i style="font-size:26px;font-style:normal">${AD(d.count)}</i><small>مدرسة سجّلت عن طريقك</small></div>
+    <div class="card kp"><i style="font-size:26px;font-style:normal">${AD(d.subscribed)}</i><small>منها مشتركة بباقة مدفوعة</small></div>
+    <div class="card kp"><i style="font-size:26px;font-style:normal">${usd(S.pending)}</i><small>عمولات قيد الانتظار</small></div>
+    <div class="card kp"><i style="font-size:26px;font-style:normal">${usd(S.payable)}</i><small>مستحقة للصرف</small></div>
+    <div class="card kp" style="grid-column:1/-1"><i style="font-size:26px;font-style:normal">${usd(S.paid)}</i><small>إجمالي ما صُرف لك</small></div></div>
+  <div class="card"><h3>🏫 عملاؤك (${AD(d.count)})</h3>${d.schools.length ? d.schools.map(x => `<div class="item"><div class="avatar">🏫</div><div class="t"><b>${esc(x.name)}</b><small>منذ ${esc(x.since)} • ${esc(x.plan)}${x.commission !== null ? ' • عمولة ' + usd(x.commission) + ' (' + (stl[x.cstatus] || '') + ')' : x.paid_plan ? '' : ' • لم يشترك بعد'}</small></div></div>`).join('') : empty('🌱', 'لا عملاء بعد، ابدأ بمشاركة رابطك')}</div>
+  ` + terms;
 }
