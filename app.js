@@ -621,7 +621,7 @@ function viewStudents() {
   const list = db.students.filter(s => s.name.includes(st.q) || (s.group || '').includes(st.q));
   return `
   <p class="hint" style="margin:0 4px 8px">اضغط الطالب للتسميع على برنامجه الحالي، و📂 لملفه وسيرته.</p>
-  <div class="card"><div class="row"><input id="q" placeholder="🔍 بحث عن طالب..." value="${esc(st.q)}">${isMgr() ? '<button class="btn auto" data-act="add-student">＋ طالب</button>' : ''}</div></div>
+  <div class="card"><div class="row"><input id="q" placeholder="🔍 بحث عن طالب..." value="${esc(st.q)}"></div>${isMgr() ? '<button class="btn gold block" style="margin-top:10px" data-act="add-student">➕ إضافة طالب</button>' : ''}</div>
   ${list.length ? `<div class="list">${list.map(s => {
     const { total, w } = progressCard(s), t = tObj(s), un = unread(s.id);
     return `<div class="item" data-act="quick" data-id="${s.id}"><div class="avatar">${initial(s.name)}</div>
