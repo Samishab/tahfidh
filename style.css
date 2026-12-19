@@ -710,3 +710,4 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 
 /* شاشات الجوال الضيقة: التاريخ في سطر مستقل حتى لا يضيق اسم الحلقة */
 @media(max-width:430px){.hdr-row{flex-wrap:wrap;row-gap:6px}.hdr-row .grow{flex:1 1 90px}.hdr-row .hdate{order:9;flex:1 0 100%;display:flex;gap:10px;flex-wrap:wrap;text-align:start!important;font-size:12px!important}.hdr-row .hdate br{display:none}}
+.phf{display:flex;gap:8px;align-items:stretch}.phf .phf-cc{flex:0 0 42%;min-width:0}.phf input[name]{flex:1;min-width:0}
