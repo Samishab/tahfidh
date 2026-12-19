@@ -14,7 +14,7 @@ function ccDatalist() {
 }
 function ccDigits(v) { const m = String(v || '').match(/\+\s*(\d{1,4})/); return m ? m[1] : (String(v || '').replace(/\D/g, '')); }
 function ccEnhance() {
-  const sel = 'input[name=phone],input[name=sphone],input[name=np_phone]';
+  const sel = 'input[name=phone],input[name=sphone],input[name=np_phone],input[data-ph]';
   document.querySelectorAll(sel).forEach(n => {
     if (n.dataset.cc) return; n.dataset.cc = '1'; ccDatalist();
     // فصل الرمز من رقم محفوظ بصيغة دولية +XXXXXXXX

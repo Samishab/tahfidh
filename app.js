@@ -245,7 +245,7 @@ function modal(html) {
   m.onclick = e => { if (e.target === m) closeModal(); };
 }
 const closeModal = () => { $('#modal').hidden = true; $('#modal').innerHTML = ''; };
-const logoImg = (c = 'logo') => `<img class="${c}" src="${esc(brand().logo) || 'icon.svg'}" alt="شعار">`;
+const logoImg = (c = 'logo') => `<img class="${c}" data-act="site" style="cursor:pointer" title="موقع المنصة" src="${esc(brand().logo) || 'icon.svg'}" alt="شعار">`;
 const initial = n => esc([...String(n).trim()][0] || '؟');
 /* حفظ مكان المستخدم داخل التطبيق ليبقى فيه عند تحديث الصفحة (لكل الحسابات) */
 const NAV_KEYS = ['form', 'fixed', 'view', 'sid', 'thread', 'mt', 'ro', 'mo', 'sp', 'sfrom', 'sto', 'mode', 'off', 'cid', 'mschool'];
@@ -282,12 +282,18 @@ function loginMethods() {
   const m = (st.site && st.site.methods) || { password: true, email: true };
   return (m.password !== false ? ['pw'] : []).concat(['email', 'wa', 'sms'].filter(k => m[k]));
 }
+const HADITHS = [
+  ['«يجيءُ صاحبُ القرآنِ يومَ القيامةِ فيقولُ القرآنُ يا ربِّ حَلِّه، فيلبسُ تاجَ الكرامةِ، ثمَّ يقولُ يا ربِّ زِدْه، فيلبسُ حُلَّةَ الكرامةِ، ثمَّ يقولُ يا ربِّ ارضَ عنه، فيرضَى عنه، فيُقالُ له اقرأْ وارقَ، ويزدادُ بكلِّ آيةٍ حسنةً»', 'رواه الترمذي'],
+  ['«خَيرُكم مَن تعلَّمَ القرآنَ وعلَّمَه»', 'رواه البخاري'],
+  ['«الماهرُ بالقرآنِ مع السَّفَرةِ الكرامِ البَرَرةِ، والذي يقرأُ القرآنَ ويتتعتعُ فيه وهو عليه شاقٌّ له أجرانِ»', 'متفق عليه'],
+  ['«اقرؤوا القرآنَ فإنه يأتي يومَ القيامةِ شفيعاً لأصحابِه»', 'رواه مسلم']
+];
 function renderLogin() {
-  const ms = loginMethods(), cur = ms.includes(st.lm) ? st.lm : (ms[0] || 'pw'), br = platformBrand(), o = st.otp && st.otp.ch === cur ? st.otp : null;
+  const lt = st.lt || 'email', ms = loginMethods(), cur = ms.includes(st.lm) ? st.lm : (ms[0] || 'pw'), br = platformBrand(), o = st.otp && st.otp.ch === cur ? st.otp : null;
   const otpBlock = !o || !o.sent ? `
       <form id="otpsend" class="gap">
         <div><label class="f">${cur === 'email' ? 'بريدك الإلكتروني' : 'رقم جوالك'}</label>
-          <input name="ident" required value="${esc(o ? o.ident : '')}" ${cur === 'email' ? 'type="email" inputmode="email" autocomplete="email" placeholder="name@example.com"' : 'type="tel" inputmode="tel" autocomplete="tel" placeholder="رقم الجوال"'} autocapitalize="off" autofocus></div>
+          <input name="ident" required value="${esc(o ? o.ident : '')}" ${cur === 'email' ? 'type="email" inputmode="email" autocomplete="email" placeholder="name@example.com"' : 'type="tel" inputmode="tel" data-ph="1" autocomplete="tel" placeholder="رقم الجوال"'} autocapitalize="off" autofocus></div>
         <button class="btn block">إرسال رمز الدخول</button>
         <p class="hint" style="text-align:center;margin:0">سيصلك رمز من 6 أرقام ${cur === 'email' ? 'على بريدك' : cur === 'wa' ? 'على واتساب' : 'برسالة نصية'} — دون كلمة مرور.</p>
       </form>` : `
@@ -300,7 +306,8 @@ function renderLogin() {
       </form>`;
   const pwBlock = `
       <form id="login" class="gap">
-        <div><label class="f">البريد الإلكتروني / رقم الجوال / اسم المستخدم</label><input name="username" required autocomplete="username" autocapitalize="off" inputmode="text" autofocus></div>
+        <div class="seg" style="margin-bottom:4px">${[['email','📧 البريد'],['phone','📱 الجوال'],['user','👤 اسم المستخدم']].map(k => `<button type="button" class="${lt === k[0] ? 'on' : ''}" data-act="lt" data-id="${k[0]}" style="font-size:13px">${k[1]}</button>`).join('')}</div>
+        <div><label class="f">${lt === 'email' ? 'البريد الإلكتروني' : lt === 'phone' ? 'رقم الجوال' : 'اسم المستخدم'}</label><input name="username" required ${lt === 'email' ? 'type="email" inputmode="email" autocomplete="username" placeholder="name@example.com"' : lt === 'phone' ? 'type="tel" inputmode="tel" data-ph="1" placeholder="رقم الجوال"' : 'autocomplete="username" inputmode="text"'} autocapitalize="off" autofocus></div>
         <div><label class="f">كلمة المرور</label>
           <div class="pwbox"><input name="pw" id="pw" type="password" required autocomplete="current-password"><button type="button" data-act="showpw">👁</button></div></div>
         <label class="row" style="gap:8px;font-size:14px"><input type="checkbox" name="rem" style="width:auto;flex:none" checked> تذكّر دخولي على هذا الجهاز</label>
@@ -342,7 +349,7 @@ function renderFeedback() {
     ${waqfLine()}</div>`;
 }
 const ICON_EXIT = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/></svg>';
-const waqfTop = () => { const b = platformBrand(); return `<div class="waqf-top"><button type="button" class="lnk" data-act="about">منصة ${esc(b.name)}</button>${b.waqf ? ' <span class="sep">•</span> ' + esc(b.waqf) : ''}</div>`; };
+const waqfTop = () => { const b = platformBrand(); return `<div class="waqf-top"><button type="button" class="lnk" data-act="hadith-pop">منصة ${esc(b.name)}</button>${b.waqf ? ' <span class="sep">•</span> ' + esc(b.waqf) : ''}</div>`; };
 const waqfLine = () => { const w = platformBrand().waqf; return w ? `<div class="waqf">${esc(w)}</div>` : ''; };
 /* ---- صفحة «عن المنصة» + نموذج التواصل (عامة، تظهر قبل الدخول وبعده) ---- */
 function aboutHtml(txt) {
@@ -1038,6 +1045,13 @@ function render() {
 /* ---------- الأحداث ---------- */
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message || 'حدث خطأ'); } };
 const acts = {
+  lt: id => { st.lt = id; render(); },
+  site: () => { location.href = '/?site=1'; },
+  'hadith-pop': () => {
+    document.getElementById('hpop')?.remove(); const d = document.createElement('div'); d.id = 'hpop'; d.className = 'hpop'; d.dataset.act = 'hadith-close';
+    d.innerHTML = '<div class="hp-card"><h3>﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾</h3>' + HADITHS.map(h => '<p class="hp-h">' + h[0] + '<small>' + h[1] + '</small></p>').join('') + '<div class="hint" style="text-align:center">المس أي مكان للإغلاق</div></div>'; document.body.appendChild(d);
+  },
+  'hadith-close': () => document.getElementById('hpop')?.remove(),
   upgrade: () => { document.getElementById('upg')?.remove(); acts.nav('manage'); acts['set-open']('mysub'); },
   nav: id => { if (id === 'manage' || id === 'account') st.sec = null; st.fixed = false; if (id === 'add' && (!st.form || st.form.id)) st.form = newForm(''); go(id, { thread: null }); },
   showpw: () => { const p = $('#pw'); p.type = p.type === 'password' ? 'text' : 'password'; },

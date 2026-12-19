@@ -1,6 +1,6 @@
 /* يولّد صفحات الموقع التسويقي (الجذر): node tools/build-site.js */
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
-const V = 6, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
+const V = 7, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
 const nav = [['/', 'الرئيسية'], ['/product.html', 'المنتج'], ['/pricing.html', 'الأسعار'], ['/#waqf', 'اكفل حلقة']];
 const head = (title, desc, file) => `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -70,6 +70,6 @@ pages['legal.html'] = head(`السياسات — ${NAME}`, 'سياسة الخص�
 <h2 id="privacy">سياسة الخصوصية</h2><p>نجمع بيانات الحساب (الاسم والبريد) وبيانات الحلقات والطلاب التي تُدخلها أنت، لتشغيل الخدمة فقط. لا نبيع البيانات ولا نشاركها مع أطراف إعلانية. تُحفظ على خادم محمي، ويمكنك طلب تصديرها أو حذفها في أي وقت. يتم الدفع عبر Hotmart ولا نحتفظ ببيانات بطاقتك.</p>
 <h2 id="terms">الشروط والأحكام</h2><p>الخدمة مخصصة لخدمة القرآن وأهله. أنت مسؤول عن صحة البيانات التي تُدخلها وعن حفظ بيانات الدخول. لا تُحذف بياناتك عند انتهاء الاشتراك، وتعود لباقة مجانية بحدودها. نحتفظ بحق تعديل الباقات والأسعار مع إعلان مسبق.</p>
 <h2 id="refund">سياسة الاسترداد</h2><p>يمكنك طلب استرداد قيمة الاشتراك وفق سياسة الضمان في Hotmart خلال المدة المحددة فيها. يتوقف الاشتراك فور الاسترداد وتبقى بياناتك محفوظة.</p></div></section>` + foot;
-pages['index.html'] = pages['index.html'].replace('</head>', '<script>if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) location.replace("/app/");</script></head>');
+pages['index.html'] = pages['index.html'].replace('</head>', '<script>if (!/[?&]site=1/.test(location.search) && (matchMedia("(display-mode: standalone)").matches || navigator.standalone)) location.replace("/app/");</script></head>');
 for (const [f, h] of Object.entries(pages)) fs.writeFileSync(path.join(root, f), h);
 console.log('built', Object.keys(pages).join(' '));
