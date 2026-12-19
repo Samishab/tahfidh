@@ -685,7 +685,7 @@ try {
         if ($ins->rowCount() === 0) out(['ok' => true, 'duplicate' => true]);               // نفس الحدث وصل مرتين
         $res = 'ignored'; $offer = (string)($pur['offer']['code'] ?? ''); $map = planCfg()['offers'][$offer] ?? null;
         $sch = $email !== '' ? (int)q("SELECT school_id FROM users WHERE email=? AND school_id IS NOT NULL AND role IN ('school_admin','teacher') ORDER BY (role='school_admin') DESC LIMIT 1", [$email])->fetchColumn() : 0;
-        if (in_array($ev, ['PURCHASE_APPROVED', 'PURCHASE_COMPLETE'], true) && $map) {
+        if ($ev === 'PURCHASE_APPROVED' && $map) {
             [$plan, $per] = $map; $int = $per === 'year' ? '1 YEAR' : '1 MONTH';
             $old = $ref !== '' ? q("SELECT * FROM subscriptions WHERE source='hotmart' AND ext_ref=?", [$ref])->fetch() : null;
             if ($old) { q("UPDATE subscriptions SET plan=?, period=?, status='active', grace_until=NULL, ends_at=DATE_ADD(GREATEST(COALESCE(ends_at,CURDATE()),CURDATE()), INTERVAL $int) WHERE id=?", [$plan, $per, $old['id']]); $res = 'renewed'; }
