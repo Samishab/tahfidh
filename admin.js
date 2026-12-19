@@ -62,7 +62,7 @@ function gwCard(ch, title, ic, g) {
         ${g.has_headers ? '<label class="row" style="gap:8px;font-size:13px;margin-top:6px"><input type="checkbox" name="clear_headers" style="width:auto;flex:none"> حذف الترويسات المحفوظة</label>' : ''}</div>
       <p class="hint" style="margin:0">المتغيرات: <code>{to}</code> رقم المستلم بالصيغة الدولية، <code>{message}</code> نص الرسالة.</p>
       <button class="btn block">حفظ إعدادات القناة</button>
-      <div class="row"><input id="gt_${ch}" type="tel" placeholder="رقم للتجربة 05xxxxxxxx"><button type="button" class="btn light auto" data-act="adm-gw-test" data-id="${ch}">إرسال تجربة</button></div>
+      <div class="row"><input id="gt_${ch}" type="tel" placeholder="رقم للتجربة (بالصيغة الدولية)"><button type="button" class="btn light auto" data-act="adm-gw-test" data-id="${ch}">إرسال تجربة</button></div>
       <details class="dt2"><summary>أمثلة جاهزة لمزودين</summary><div class="hint" style="line-height:2">${ex}<br><small>راجع توثيق مزوّدك فالصيغ تختلف.</small></div></details>
     </form></details>`;
 }

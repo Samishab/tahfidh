@@ -1,12 +1,12 @@
 /* يولّد صفحات الموقع التسويقي (الجذر): node tools/build-site.js */
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
-const V = 5, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
+const V = 6, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
 const nav = [['/', 'الرئيسية'], ['/product.html', 'المنتج'], ['/pricing.html', 'الأسعار'], ['/#waqf', 'اكفل حلقة']];
 const head = (title, desc, file) => `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><meta name="description" content="${desc}"><meta name="theme-color" content="#0b5d45">
 <link rel="canonical" href="${URL}/${file === 'index.html' ? '' : file}"><link rel="icon" href="/icon.svg" type="image/svg+xml">
-<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${URL}/${file === 'index.html' ? '' : file}"><meta property="og:locale" content="ar_SA">
+<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${URL}/${file === 'index.html' ? '' : file}"><meta property="og:locale" content="ar_AR">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css?v=${V}">

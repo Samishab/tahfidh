@@ -16,8 +16,15 @@ async function api(route, body, qs = '') {
   } catch { throw new Error('تعذر الاتصال بالخادم، تحقق من الإنترنت'); }
   const j = await r.json().catch(() => ({ error: 'خطأ غير متوقع' }));
   if (r.status === 401 && route !== 'login') { db.me = null; render(); }
+  if (r.status === 402) upgradeNudge();
   if (!r.ok) throw new Error(j.error || 'حدث خطأ');
   return j;
+}
+
+function upgradeNudge() {   // زر عائم يظهر لحظات عند بلوغ حد الباقة
+  if (!db.me || db.me.role !== 'school_admin' || document.getElementById('upg')) return;
+  const b = document.createElement('button'); b.id = 'upg'; b.className = 'btn'; b.dataset.act = 'upgrade'; b.textContent = '⭐ ترقية الباقة';
+  b.style.cssText = 'position:fixed;inset-inline:16px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:60;box-shadow:0 6px 20px rgba(0,0,0,.25)'; document.body.appendChild(b); setTimeout(() => b.remove(), 9000);
 }
 
 /* ---------- البيانات ---------- */
@@ -280,7 +287,7 @@ function renderLogin() {
   const otpBlock = !o || !o.sent ? `
       <form id="otpsend" class="gap">
         <div><label class="f">${cur === 'email' ? 'بريدك الإلكتروني' : 'رقم جوالك'}</label>
-          <input name="ident" required value="${esc(o ? o.ident : '')}" ${cur === 'email' ? 'type="email" inputmode="email" autocomplete="email" placeholder="name@example.com"' : 'type="tel" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx"'} autocapitalize="off" autofocus></div>
+          <input name="ident" required value="${esc(o ? o.ident : '')}" ${cur === 'email' ? 'type="email" inputmode="email" autocomplete="email" placeholder="name@example.com"' : 'type="tel" inputmode="tel" autocomplete="tel" placeholder="رقم الجوال"'} autocapitalize="off" autofocus></div>
         <button class="btn block">إرسال رمز الدخول</button>
         <p class="hint" style="text-align:center;margin:0">سيصلك رمز من 6 أرقام ${cur === 'email' ? 'على بريدك' : cur === 'wa' ? 'على واتساب' : 'برسالة نصية'} — دون كلمة مرور.</p>
       </form>` : `
@@ -474,7 +481,7 @@ function viewHome() {
     <div class="stat blue"><b>${wk.r}</b><span>آيات مراجعة الأسبوع</span></div>
     <div class="stat"><b>${num(inRange(a, b).reduce((x, r) => x + rPages(r), 0))}</b><span>صفحات الأسبوع</span></div>
   </div>
-  <div class="bgrid" style="margin-bottom:12px"><button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn ghost" data-act="nav" data-id="attreports">🗂 الكشوف</button><button class="btn ghost" data-act="open-monthly">📑 الشهري</button><button class="btn ghost" data-act="feedback">💡 اقتراح</button></div>
+  <div class="bgrid" style="margin-bottom:12px">${(db.me.role === 'school_admin' && typeof subLoad === 'function' && (subLoad(), SUB.d && SUB.d.plan === 'free')) ? '<button class="btn" data-act="upgrade">⭐ ترقية الباقة</button>' : ''}<button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn ghost" data-act="nav" data-id="attreports">🗂 الكشوف</button><button class="btn ghost" data-act="open-monthly">📑 الشهري</button><button class="btn ghost" data-act="feedback">💡 اقتراح</button></div>
   ${new Date().getDate() <= 7 ? `<div class="card" data-act="open-monthly" style="cursor:pointer;border:1.5px solid var(--gold)"><h3>📑 كشف شهر ${monthRange(-1).label} جاهز <span class="more">عرض ›</span></h3></div>` : ''}
   ${un ? `<div class="card" data-act="nav" data-id="messages" style="cursor:pointer"><h3>💬 لديك ${un} رسالة جديدة <span class="more">عرض ›</span></h3></div>` : ''}
   ${!db.students.length ? `<div class="card">${empty('👥', isMgr() ? 'ابدأ بإنشاء مدرسة ومعلم وطلاب من الإعدادات' : 'لم يُسند إليك طلاب بعد، تواصل مع المدير')}${isMgr() ? '<button class="btn block" data-act="nav" data-id="manage">⚙️ الذهاب للإعدادات</button>' : ''}</div>` : `
@@ -947,7 +954,7 @@ function userForm(u) {
   <form id="usform" class="gap" data-id="${u ? u.id : ''}" data-role="${soloNew ? 'solo' : (u ? u.role : r)}">
     <div><label class="f">الاسم</label><input name="name" required value="${esc(u?.name)}"></div>
     <div><label class="f">البريد الإلكتروني ${isParent && !u ? '<span class="hint">(بريد أو جوال — واحد منهما على الأقل)</span>' : '<span class="hint">(لتسجيل الدخول برمز)</span>'}</label><input name="email" type="email" inputmode="email" autocapitalize="off" value="${esc(u?.email)}" placeholder="name@example.com"></div>
-    <div><label class="f">الجوال <span class="hint">${isParent && !u ? '(بديل عن البريد)' : '(اختياري)'}</span></label><input name="phone" type="tel" inputmode="tel" value="${esc(u?.phone)}" placeholder="05xxxxxxxx أو 9665xxxxxxxx"></div>
+    <div><label class="f">الجوال <span class="hint">${isParent && !u ? '(بديل عن البريد)' : '(اختياري)'}</span></label><input name="phone" type="tel" inputmode="tel" value="${esc(u?.phone)}" placeholder="رقم الجوال"></div>
     ${isParent ? '' : `<div><label class="f">اسم المستخدم <span class="hint">(اختياري إن كان له بريد)</span></label><input name="username" value="${esc(u?.username)}" autocapitalize="off"></div>`}
     ${soloNew ? '<div><label class="f">اسم الحلقة <span class="hint">(اختياري)</span></label><input name="sname" maxlength="120" placeholder="مثال: حلقة الشيخ ..."></div>'
       : soloOld ? `<input type="hidden" name="school" value="${u.school_id}">`
@@ -1031,6 +1038,7 @@ function render() {
 /* ---------- الأحداث ---------- */
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message || 'حدث خطأ'); } };
 const acts = {
+  upgrade: () => { document.getElementById('upg')?.remove(); acts.nav('manage'); acts['set-open']('mysub'); },
   nav: id => { if (id === 'manage' || id === 'account') st.sec = null; st.fixed = false; if (id === 'add' && (!st.form || st.form.id)) st.form = newForm(''); go(id, { thread: null }); },
   showpw: () => { const p = $('#pw'); p.type = p.type === 'password' ? 'text' : 'password'; },
   close: closeModal,
