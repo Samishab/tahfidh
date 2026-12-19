@@ -1,6 +1,6 @@
 /* يولّد صفحات الموقع التسويقي (الجذر): node tools/build-site.js */
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
-const V = 4, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
+const V = 5, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
 const nav = [['/', 'الرئيسية'], ['/product.html', 'المنتج'], ['/pricing.html', 'الأسعار'], ['/#waqf', 'اكفل حلقة']];
 const head = (title, desc, file) => `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,10 +33,10 @@ const FAQ = [
 const price = () => `<div class="seg" role="group" aria-label="دورة الدفع"><button class="on" data-p="month">شهري</button><button data-p="year">سنوي — شهران مجاناً</button></div>
 <div class="plans">
 <article class="plan"><h3>مجانية</h3><div class="pr"><b>$0</b></div><ul><li>حلقة واحدة</li><li>حتى 10 طلاب</li><li>كل الميزات: تسميع وحضور وتقارير وشهادات</li></ul><a class="btn ghost" href="/app/">ابدأ مجاناً</a></article>
-<article class="plan"><h3>معلم</h3><div class="pr"><b data-m="5" data-y="51">$5</b><small data-u>/ شهر</small></div><ul><li>3 حلقات</li><li>حتى 50 طالباً</li><li>كل الميزات: تسميع وحضور وتقارير وشهادات</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=1x74nv4u" data-hy="https://pay.hotmart.com/E109041744T?off=nxm8m9pn" href="https://pay.hotmart.com/E109041744T?off=1x74nv4u" rel="noopener">اشترك الآن</a></article>
+<article class="plan"><h3>معلم</h3><div class="pr"><b data-m="5" data-y="51">$5</b><small data-u>/ شهر</small></div><ul><li>3 حلقات</li><li>حتى 40 طالباً</li><li>كل الميزات: تسميع وحضور وتقارير وشهادات</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=1x74nv4u" data-hy="https://pay.hotmart.com/E109041744T?off=nxm8m9pn" href="https://pay.hotmart.com/E109041744T?off=1x74nv4u" rel="noopener">اشترك الآن</a></article>
 <article class="plan hot"><span class="tag">الأكثر اختياراً</span><h3>مدرسة / جمعية</h3><div class="pr"><b data-m="26" data-y="264">$26</b><small data-u>/ شهر</small></div><ul><li>20 حلقة و10 معلمين</li><li>حتى 200 طالب</li><li>حسابات لأولياء الأمور والطلاب</li><li>كل الميزات</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=v9of8ex3" data-hy="https://pay.hotmart.com/E109041744T?off=1foiidlt" href="https://pay.hotmart.com/E109041744T?off=v9of8ex3" rel="noopener">اشترك الآن</a></article>
 <article class="plan"><h3>مؤسسات</h3><div class="pr"><b>تواصل معنا</b></div><ul><li>غير محدود</li><li>تخصيص حسب الحاجة</li></ul><a class="btn ghost" href="mailto:support@tahfidh.ipickhost.com">راسلنا</a></article></div>
-<p class="note">الأسعار بالدولار عبر Hotmart. لا تُحذف بياناتك أبداً عند انتهاء الاشتراك، واستخدم في الدفع نفس بريد حسابك في التطبيق ليتفعّل اشتراكك تلقائياً. تجربة 14 يوماً بكل ميزات باقة «مدرسة» عند التسجيل.</p>`;
+<p class="note">الأسعار بالدولار الأمريكي. لا تُحذف بياناتك أبداً عند انتهاء الاشتراك، واستخدم في الدفع نفس بريد حسابك في التطبيق ليتفعّل اشتراكك تلقائياً. تجربة 14 يوماً بكل ميزات باقة «مدرسة» عند التسجيل.</p>`;
 const script = `<script>document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));const y=b.dataset.p==='year';document.querySelectorAll('[data-m]').forEach(e=>e.textContent='$'+(y?e.dataset.y:e.dataset.m));document.querySelectorAll('a.buy').forEach(a=>a.href=y?a.dataset.hy:a.dataset.hm);document.querySelectorAll('[data-u]').forEach(e=>e.textContent=y?'/ سنة':'/ شهر')});</script>`;
 const feat = [['📖', 'تسميع يومي', 'سجّل الحفظ والمراجعة، ويتتبع النظام موضع كل طالب في المصحف.'], ['✅', 'تحضير سريع', 'حاضر ومتأخر وغائب بنقرة، مع الأوقات تلقائياً.'], ['🕌', 'حلقات مستقلة', 'لكل حلقة أيامها وأوقاتها وسلّم تقديرها.'], ['🖨', 'تقارير A4', 'كشوف أسبوعية وشهرية جاهزة للطباعة في صفحة واحدة.'], ['🏅', 'شهادات وإجازات', 'إصدار الشهادات والإجازات بقوالب جاهزة.'], ['👪', 'أدوار متعددة', 'مدير ومعلم وولي أمر وطالب، لكلٍّ صلاحياته.'], ['🗑', 'سلة محذوفات', 'كل حذف برمز تأكيد، ويمكن استرجاعه.'], ['📱', 'جوال ومتصفح', 'يعمل من أي جهاز ويُثبَّت كتطبيق.']];
 const pages = {};
@@ -55,7 +55,7 @@ pages['index.html'] = head(`${NAME} — أدر حلقتك بسهولة`, 'منص
 pages['pricing.html'] = head(`الأسعار — ${NAME}`, 'باقات مجانية ومدفوعة لإدارة حلقات التحفيظ، شهرية أو سنوية.', 'pricing.html') + `
 <section class="sec"><div class="wrap"><h1>الأسعار</h1><p class="c">ابدأ مجاناً وارتقِ حين تحتاج. التسميع والحضور مجانيان دائماً.</p>${price()}</div></section>
 <section class="sec alt"><div class="wrap"><h2>مقارنة الباقات</h2><div class="tw"><table><thead><tr><th></th><th>مجانية</th><th>معلم</th><th>مدرسة / جمعية</th><th>مؤسسات</th></tr></thead><tbody>
-<tr><th>الحلقات</th><td>1</td><td>3</td><td>20</td><td>غير محدود</td></tr><tr><th>الطلاب</th><td>10</td><td>50</td><td>200</td><td>غير محدود</td></tr><tr><th>المعلمون</th><td>—</td><td>—</td><td>10</td><td>غير محدود</td></tr>
+<tr><th>الحلقات</th><td>1</td><td>3</td><td>20</td><td>غير محدود</td></tr><tr><th>الطلاب</th><td>10</td><td>40</td><td>200</td><td>غير محدود</td></tr><tr><th>المعلمون</th><td>—</td><td>—</td><td>10</td><td>غير محدود</td></tr>
 <tr><th>كل الميزات (تسميع، حضور، تقارير، شهادات، تصدير)</th><td>✔</td><td>✔</td><td>✔</td><td>✔</td></tr><tr><th>حسابات أولياء الأمور والطلاب</th><td>—</td><td>—</td><td>✔</td><td>✔</td></tr></tbody></table></div></div></section>
 <section class="sec"><div class="wrap narrow"><h2>اكفل حلقة</h2><p>تبرّع باشتراك حلقة أو مدرسة صغيرة، ويُعرض في الموقع عدد الحلقات المكفولة بشفافية. تواصل معنا من داخل التطبيق.</p></div></section>
 <section class="sec alt"><div class="wrap narrow"><h2>أسئلة شائعة</h2>${faq(FAQ)}</div></section>` + cta + script + foot;

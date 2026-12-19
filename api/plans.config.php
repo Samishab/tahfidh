@@ -21,7 +21,7 @@ return [
         ],
         'teacher' => [
             'name' => 'معلم', 'price_month' => 5, 'price_year' => 51,
-            'limits' => ['teachers' => 0, 'halaqat' => 3, 'students' => 50],
+            'limits' => ['teachers' => 0, 'halaqat' => 3, 'students' => 40],
             'features' => ['parent_student_roles' => false],
         ],
         'school' => [
