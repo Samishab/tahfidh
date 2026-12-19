@@ -769,7 +769,8 @@ try {
         $u = need('school_admin'); ensureBilling(); $sch = (int)$u['school_id']; $code = strtoupper(str('code', 20));
         if (q('SELECT 1 FROM school_aff WHERE school_id=?', [$sch])->fetchColumn()) fail('ربطتَ كود إحالة من قبل');
         if (q('SELECT 1 FROM commissions WHERE school_id=?', [$sch])->fetchColumn()) fail('لا يمكن إضافة كود بعد الشراء');
-        $a = q('SELECT id FROM affiliates WHERE code=? AND active=1', [$code])->fetch(); if (!$a) fail('الكود غير صحيح');
+        $a = q('SELECT id,user_id FROM affiliates WHERE code=? AND active=1', [$code])->fetch(); if (!$a) fail('الكود غير صحيح');
+        if ($a['user_id'] && (int)q('SELECT school_id FROM users WHERE id=?', [$a['user_id']])->fetchColumn() === $sch) fail('لا يمكنك استخدام كود مسوّق من مدرستك');
         q("INSERT INTO school_aff (school_id,affiliate_id,set_by) VALUES (?,?, 'school')", [$sch, $a['id']]); out(['ok' => true]);
     }
     case 'sub_status': {   // صفحة «اشتراكي»: الباقة والاستخدام والحدود

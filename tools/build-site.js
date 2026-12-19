@@ -1,6 +1,6 @@
 /* يولّد صفحات الموقع التسويقي (الجذر): node tools/build-site.js */
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
-const V = 3, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
+const V = 4, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
 const nav = [['/', 'الرئيسية'], ['/product.html', 'المنتج'], ['/pricing.html', 'الأسعار'], ['/#waqf', 'اكفل حلقة']];
 const head = (title, desc, file) => `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,7 +11,7 @@ const head = (title, desc, file) => `<!doctype html>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/site.css?v=${V}">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${NAME}","applicationCategory":"EducationalApplication","operatingSystem":"Web, Android, iOS","inLanguage":"ar","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-</head><body>
+<script>try{var m=location.search.match(/[?&]ref=([A-Za-z0-9]{3,20})/);if(m)localStorage.setItem("tahfidh_ref",m[1].toUpperCase())}catch(e){}</script></head><body>
 <a class="skip" href="#main">تخطَّ إلى المحتوى</a>
 <header class="hd"><div class="wrap hd-in"><a class="brand" href="/"><img src="/icon.svg" alt="" width="36" height="36"><b>${NAME}</b></a>
 <nav aria-label="القائمة الرئيسية">${nav.map(n => `<a href="${n[0]}">${n[1]}</a>`).join('')}</nav>

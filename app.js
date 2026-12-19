@@ -24,7 +24,10 @@ async function api(route, body, qs = '') {
 const blank = () => ({ me: null, app: null, school: null, schools: [], users: [], students: [], records: [], messages: [], reads: {}, dm: [], dm_reads: {}, contacts: { groups: [], users: {} }, requests: [], certs: [], enrollments: [] });
 let db = blank();
 let WS = 6;                                                                  // أول يوم في الأسبوع (من إعدادات المنصة)
-const refresh = async () => { db = Object.assign(blank(), await api('bootstrap', null, st.fs ? '&school=' + encodeURIComponent(st.fs) : '')); if (db.app) WS = db.app.week_start; };
+const refresh = async () => { db = Object.assign(blank(), await api('bootstrap', null, st.fs ? '&school=' + encodeURIComponent(st.fs) : '')); if (db.app) WS = db.app.week_start; await autoRef(); };
+async function autoRef() {   // رمز إحالة جاء من رابط ?ref= ويُربط مرة واحدة بمدرسة مديرها لم يربط رمزاً بعد
+  try { const c = localStorage.getItem('tahfidh_ref'); if (!c || !db.me || db.me.role !== 'school_admin') return; localStorage.removeItem('tahfidh_ref'); await api('ref_apply', { code: c }); } catch { }
+}
 const role = () => db.me.role;
 const isAdmin = () => role() === 'admin';                         // مدير النظام (المنصة)
 const isMgr = () => role() === 'admin' || role() === 'school_admin'; // مدير النظام أو مدير مدرسة
