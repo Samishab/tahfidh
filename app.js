@@ -282,12 +282,6 @@ function loginMethods() {
   const m = (st.site && st.site.methods) || { password: true, email: true };
   return (m.password !== false ? ['pw'] : []).concat(['email', 'wa', 'sms'].filter(k => m[k]));
 }
-const HADITHS = [
-  ['«يجيءُ صاحبُ القرآنِ يومَ القيامةِ فيقولُ القرآنُ يا ربِّ حَلِّه، فيلبسُ تاجَ الكرامةِ، ثمَّ يقولُ يا ربِّ زِدْه، فيلبسُ حُلَّةَ الكرامةِ، ثمَّ يقولُ يا ربِّ ارضَ عنه، فيرضَى عنه، فيُقالُ له اقرأْ وارقَ، ويزدادُ بكلِّ آيةٍ حسنةً»', 'رواه الترمذي'],
-  ['«خَيرُكم مَن تعلَّمَ القرآنَ وعلَّمَه»', 'رواه البخاري'],
-  ['«الماهرُ بالقرآنِ مع السَّفَرةِ الكرامِ البَرَرةِ، والذي يقرأُ القرآنَ ويتتعتعُ فيه وهو عليه شاقٌّ له أجرانِ»', 'متفق عليه'],
-  ['«اقرؤوا القرآنَ فإنه يأتي يومَ القيامةِ شفيعاً لأصحابِه»', 'رواه مسلم']
-];
 function renderLogin() {
   const lt = st.lt || 'email', ms = loginMethods(), cur = ms.includes(st.lm) ? st.lm : (ms[0] || 'pw'), br = platformBrand(), o = st.otp && st.otp.ch === cur ? st.otp : null;
   const otpBlock = !o || !o.sent ? `
@@ -1049,7 +1043,7 @@ const acts = {
   site: () => { location.href = '/?site=1'; },
   'hadith-pop': () => {
     document.getElementById('hpop')?.remove(); const d = document.createElement('div'); d.id = 'hpop'; d.className = 'hpop'; d.dataset.act = 'hadith-close';
-    d.innerHTML = '<div class="hp-card"><h3>﴿ وَرَتِّلِ الْقُرْآنَ تَرْتِيلًا ﴾</h3>' + HADITHS.map(h => '<p class="hp-h">' + h[0] + '<small>' + h[1] + '</small></p>').join('') + '<div class="hint" style="text-align:center">المس أي مكان للإغلاق</div></div>'; document.body.appendChild(d);
+    const b = platformBrand(); d.innerHTML = '<div class="hp-card about"><div class="ab-top"><img class="logo" src="' + (esc(b.logo) || 'icon.svg') + '" alt=""><div><h2>منصة ' + esc(b.name) + '</h2></div></div><div class="ab-body">' + aboutHtml(b.about) + '</div><div class="hint" style="text-align:center">المس أي مكان للإغلاق</div></div>'; document.body.appendChild(d);
   },
   'hadith-close': () => document.getElementById('hpop')?.remove(),
   upgrade: () => { document.getElementById('upg')?.remove(); acts.nav('manage'); acts['set-open']('mysub'); },
