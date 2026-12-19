@@ -426,7 +426,7 @@ function shell(body) {
     <div class="hdr-row">${logoImg()}<div class="grow"><h1>${esc(brand().name)}</h1><small>${esc(db.me.name)} • ${roleLabel(db.me)}</small></div>
       <button class="hbtn" data-act="nav" data-id="search" title="بحث">🔍</button>
       <button class="hbtn xbtn" data-act="logout" title="تسجيل الخروج" aria-label="تسجيل الخروج">${ICON_EXIT}<span>خروج</span></button>
-      <div style="text-align:end;font-size:12.5px;line-height:1.4"><b>${fmtDay(d)}</b><br>${fmtG(d)}<br>${fmtH(d)}</div></div>
+      <div class="hdate" style="text-align:end;font-size:12.5px;line-height:1.4"><b>${fmtDay(d)}</b><br><span>${fmtG(d)}</span><br><span>${fmtH(d)}</span></div></div>
     <div class="pagetitle">${t}${sub ? `<small>${sub}</small>` : ''}</div>
     ${isAdmin() && db.schools.length > 1 ? `<select id="fschool" class="fsel" title="تصفية بحسب المدرسة"><option value="">🏫 كل المدارس</option>${db.schools.map(x => `<option value="${x.id}" ${+st.fs === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
   </header>
@@ -1017,7 +1017,7 @@ function render() {
   shell(views[st.view]());
   saveNav();
   if (st.view === 'add') updateInfo();
-  if (['report', 'monthly', 'cert', 'statement'].includes(st.view)) fitReport();
+  if (['report', 'monthly', 'cert', 'statement', 'attreports'].includes(st.view)) fitReport();
   if (st.view === 'ijaza') ijPost();
   { const c = $('#mtabs .chip.on'); if (c) c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
   if (st.view === 'manage' && isAdmin()) loadAdminTab();
