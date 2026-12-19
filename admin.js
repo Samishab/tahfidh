@@ -205,9 +205,9 @@ document.addEventListener('submit', async e => {
     } else if (f.id === 'adm_subgrant') {
       await api('sub_grant', { school_id: +f.elements.school_id.value, plan: f.elements.plan.value, ends_at: f.elements.ends_at.value, note: f.elements.note.value }); st.adm.subs = null;
     } else if (f.id === 'adm_affcfg') {
-      await api('aff_cfg_save', { rate: +f.elements.rate.value, cap: +f.elements.cap.value, hold: +f.elements.hold.value }); st.adm.aff = null;
+      await api('aff_cfg_save', { rate: +f.elements.rate.value, cap: +f.elements.cap.value, hold: +f.elements.hold.value, max_rate: +f.elements.maxrate.value }); st.adm.aff = null;
     } else if (f.id === 'adm_aff') {
-      await api('aff_save', { id: +f.elements.id.value || 0, user_id: +f.elements.user_id.value || 0, name: f.elements.name.value, contact: f.elements.contact.value, rate: f.elements.rate.value, note: f.elements.note.value, active: ck('active') }); st.affEdit = null; st.adm.aff = null;
+      await api('aff_save', { id: +f.elements.aid.value || 0, user_id: +f.elements.user_id.value || 0, name: f.elements.name.value, contact: f.elements.contact.value, rate: f.elements.rate.value, note: f.elements.note.value, active: ck('active') }); st.affEdit = null; st.adm.aff = null;
     } else if (f.id === 'adm_afflink') {
       await api('aff_link', { school_id: +f.elements.school_id.value, affiliate_id: +f.elements.affiliate_id.value || 0 }); st.adm.aff = null;
     } else if (f.id === 'adm_billing') {
@@ -266,17 +266,17 @@ function secAff() {
   <div class="card"><h3>🤝 الشركاء والإحالة</h3>
     <div class="kg"><div class="kp"><i>⏳</i><b>${m(tot('pending'))}</b><span>معلّقة</span></div><div class="kp"><i>💵</i><b>${m(tot('payable'))}</b><span>مستحقة للدفع</span></div><div class="kp"><i>✅</i><b>${m(tot('paid'))}</b><span>مدفوعة</span></div></div></div>
   <div class="card"><h3>⚙️ إعدادات العمولة</h3>
-    <form id="adm_affcfg" class="gap"><div class="row"><div><label class="f">النسبة الافتراضية %</label><input type="number" name="rate" min="0" max="100" step="0.5" value="${c.rate}"></div>
-      <div><label class="f">الحد الأعلى للعمولة ($)</label><input type="number" name="cap" min="0" step="0.5" value="${c.cap}"></div>
+    <form id="adm_affcfg" class="gap"><div class="row"><div><label class="f">النسبة الافتراضية %</label><input type="number" name="rate" min="0" max="100" step="0.5" value="${c.rate}"></div><div><label class="f">أقصى نسبة % (لا تُتجاوز حتى بالنسبة الخاصة)</label><input type="number" name="maxrate" min="0" max="100" step="0.5" value="${c.max_rate}"></div>
+      <div><label class="f">الحد الأعلى للعمولة (ريال) <span class="hint">≈ ${AD(c.cap_usd)}$</span></label><input type="number" name="cap" min="0" step="5" value="${c.cap_sar}"></div>
       <div><label class="f">مهلة الاستحقاق (أيام)</label><input type="number" name="hold" min="0" max="365" value="${c.hold}"></div></div>
-      <p class="hint" style="margin:0">العمولة على أول دفعة فقط لكل حلقة. 100 ريال ≈ 27$. تُلغى تلقائياً عند الاسترداد قبل الدفع.</p><button class="btn block">حفظ</button></form></div>
+      <p class="hint" style="margin:0">العمولة على أول دفعة فقط لكل حلقة، ولا تتجاوز أقل من (النسبة القصوى من قيمة الاشتراك) و(الحد بالريال). تُلغى تلقائياً عند الاسترداد قبل الدفع.</p><button class="btn block">حفظ</button></form></div>
   <div class="card"><h3>👥 المسوّقون</h3>
     ${A.affiliates.map(a => `<div style="border:1px solid #dfe8e1;border-radius:12px;padding:10px;margin-bottom:8px;${+a.active ? '' : 'opacity:.55'}">
       <b>${esc(a.name)}</b> <span class="hint">الكود</span> <b dir="ltr" style="letter-spacing:1px">${esc(a.code)}</b>
       ${a.u_name ? `<div class="hint">👤 مستخدم مستورد: <b>${esc(a.u_name)}</b> (${esc(ROLE_AR[a.u_role] || a.u_role)})${a.u_school ? ' • ' + esc(a.u_school) : ''}${a.u_email ? ' • ' + esc(a.u_email) : ''}${a.u_phone ? ' • ' + esc(a.u_phone) : ''}</div>` : ''}<div class="hint">${esc(a.contact || '')} • حلقات: ${AD(a.schools)} • معلّق ${m(a.pending)} • مستحق ${m(a.payable)} • مدفوع ${m(a.paid)}${a.rate !== null ? ' • نسبة خاصة ' + AD(a.rate) + '%' : ''}</div>
       <button class="btn light sm auto" data-act="aff-edit" data-id="${a.id}">تعديل</button></div>`).join('') || '<p class="hint">لا يوجد مسوّقون بعد.</p>'}
     <div style="margin-top:10px"><label class="f">📥 استيراد من المستخدمين <span class="hint">(معلم، مدير حلقة، طالب، ولي أمر… ابحث بالاسم أو البريد أو الجوال)</span></label><input id="affq" placeholder="اكتب حرفين على الأقل" autocomplete="off"><div id="affres"></div></div>
-    <form id="adm_aff" class="gap" style="margin-top:8px"><input type="hidden" name="id" value="${st.affEdit && st.affEdit.id ? st.affEdit.id : ''}"><input type="hidden" name="user_id" value="${st.affEdit && st.affEdit.user_id ? st.affEdit.user_id : ''}">
+    <form id="adm_aff" class="gap" style="margin-top:8px"><input type="hidden" name="aid" value="${st.affEdit && st.affEdit.id ? st.affEdit.id : ''}"><input type="hidden" name="user_id" value="${st.affEdit && st.affEdit.user_id ? st.affEdit.user_id : ''}">
       <h3 style="margin:0">${st.affEdit && st.affEdit.id ? 'تعديل مسوّق' : st.affEdit ? 'مسوّق من مستخدم مستورد' : 'إضافة مسوّق'}</h3>
       <div class="row"><div><label class="f">الاسم</label><input name="name" maxlength="120" required value="${esc(st.affEdit ? st.affEdit.name : '')}"></div><div><label class="f">التواصل (بريد/جوال)</label><input name="contact" maxlength="190" value="${esc(st.affEdit ? st.affEdit.contact : '')}"></div></div>
       <div class="row"><div><label class="f">نسبة خاصة % <span class="hint">(فارغة = الافتراضية)</span></label><input type="number" name="rate" min="0" max="100" step="0.5" value="${st.affEdit && st.affEdit.rate !== null ? st.affEdit.rate : ''}"></div><div><label class="f">ملاحظة</label><input name="note" maxlength="300" value="${esc(st.affEdit ? st.affEdit.note : '')}"></div></div>

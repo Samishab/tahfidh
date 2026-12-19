@@ -747,7 +747,7 @@ try {
     }
     case 'aff_cfg_save': {
         need('admin'); $b = body();
-        setSetting('aff_rate', (string)max(0, min(100, (float)($b['rate'] ?? 25)))); setSetting('aff_cap_usd', (string)max(0, (float)($b['cap'] ?? 27))); setSetting('aff_hold_days', (string)max(0, min(365, (int)($b['hold'] ?? 30))));
+        setSetting('aff_rate', (string)max(0, min(100, (float)($b['rate'] ?? 25)))); setSetting('aff_cap_sar', (string)max(0, (float)($b['cap'] ?? 100))); setSetting('aff_max_rate', (string)max(0, min(100, (float)($b['max_rate'] ?? 25)))); setSetting('aff_hold_days', (string)max(0, min(365, (int)($b['hold'] ?? 30))));
         audit('aff_cfg_save', ''); out(['ok' => true]);
     }
     case 'aff_link': {   // ربط حلقة بمسوّق (مدير النظام)، بلا مسوّق = فك الربط

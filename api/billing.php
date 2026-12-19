@@ -59,14 +59,14 @@ function subStatus(int $sid): array {
 }
 
 /* ---------- الشركاء والعمولات ---------- */
-function affCfg(): array { return ['rate' => (float)(setting('aff_rate', '25')), 'cap' => (float)(setting('aff_cap_usd', '27')), 'hold' => (int)setting('aff_hold_days', '30')]; }
+function affCfg(): array { $sar = (float)setting('aff_cap_sar', '100'); return ['rate' => (float)setting('aff_rate', '25'), 'max_rate' => (float)setting('aff_max_rate', '25'), 'cap_sar' => $sar, 'cap_usd' => round($sar / 3.75), 'cap' => round($sar / 3.75), 'hold' => (int)setting('aff_hold_days', '30')]; }
 /* ينشئ عمولة لأول عملية شراء لحلقة محالة. مرة واحدة لكل حلقة (أول دفعة فقط). */
 function affCommission(int $sch, string $plan, string $per, string $tx, string $buyerEmail): string {
     $a = q('SELECT a.* FROM school_aff sa JOIN affiliates a ON a.id=sa.affiliate_id WHERE sa.school_id=? AND a.active=1', [$sch])->fetch(); if (!$a) return '';
     if (q('SELECT 1 FROM commissions WHERE school_id=?', [$sch])->fetchColumn()) return '';
     if ($buyerEmail !== '' && strcasecmp(trim($a['contact']), $buyerEmail) === 0) return 'aff-self';
     $c = affCfg(); $sale = (float)(planCfg()['plans'][$plan]['price_' . $per] ?? 0); if ($sale <= 0) return '';
-    $rate = $a['rate'] !== null ? (float)$a['rate'] : $c['rate']; $amt = round(min($sale * $rate / 100, $c['cap']), 2);
+    $rate = min($a['rate'] !== null ? (float)$a['rate'] : $c['rate'], $c['max_rate']); $amt = round(min($sale * $rate / 100, $c['cap']), 2);
     q('INSERT IGNORE INTO commissions (affiliate_id,school_id,sale_usd,rate,amount_usd,tx_ref,payable_at) VALUES (?,?,?,?,?,?,DATE_ADD(CURDATE(), INTERVAL ? DAY))', [$a['id'], $sch, $sale, $rate, $amt, $tx, $c['hold']]);
     return ' +commission:' . $amt;
 }
