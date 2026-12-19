@@ -2,10 +2,10 @@
 
 /* ---------- تحميل بيانات الأقسام ---------- */
 async function loadAdminTab() {
-  const k = st.mt, need = { overview: ['overview'], inbox: ['inbox'], auth: ['settings', 'mail'], platform: ['settings'], audit: ['audit', 'mail', 'trash'], aff: ['aff'] }[k];
+  const k = st.mt, need = { overview: ['overview'], inbox: ['inbox'], auth: ['settings', 'mail'], platform: ['settings'], audit: ['audit', 'mail', 'trash'], aff: ['aff'], subs: ['subs'] }[k];
   if (!need) return;
   st.adm.busy = st.adm.busy || {};
-  const fetchers = { overview: () => api('admin_overview'), settings: () => api('settings_get'), mail: () => api('mail_get'), audit: () => api('audit_list'), trash: () => api('trash_list'), inbox: () => api('feedback_list'), aff: () => api('aff_list') };
+  const fetchers = { overview: () => api('admin_overview'), settings: () => api('settings_get'), mail: () => api('mail_get'), audit: () => api('audit_list'), trash: () => api('trash_list'), inbox: () => api('feedback_list'), aff: () => api('aff_list'), subs: () => api('subs_list') };
   for (const n of need) {
     if (st.adm[n] || st.adm.busy[n]) continue;
     st.adm.busy[n] = true;
@@ -18,9 +18,9 @@ const admLoading = () => `<div class="card">${empty('⏳', 'جارٍ التحم�
 const admErr = d => `<div class="card"><div class="info err">${esc(d.error)}</div><button class="btn block light" style="margin-top:10px" data-act="adm-reload">إعادة المحاولة</button></div>`;
 const sw = (name, label, on, hint = '') => `<label class="sw"><span>${label}${hint ? `<small>${hint}</small>` : ''}</span><input type="checkbox" name="${name}" ${on ? 'checked' : ''}></label>`;
 
-const ADM_HUE = { overview: '#1d4ed8', inbox: '#be185d', auth: '#475569', platform: '#475569', audit: '#475569', aff: '#b45309' };
+const ADM_HUE = { overview: '#1d4ed8', inbox: '#be185d', auth: '#475569', platform: '#475569', audit: '#475569', aff: '#b45309', subs: '#b45309' };
 function adminSection(k) {
-  const f = { overview: secOverview, auth: secAuth, platform: secPlatform, audit: secAudit, inbox: secInbox, aff: secAff }[k];
+  const f = { overview: secOverview, auth: secAuth, platform: secPlatform, audit: secAudit, inbox: secInbox, aff: secAff, subs: secSubs }[k];
   return f ? `<div class="adm" style="--ph:${ADM_HUE[k] || '#1d4ed8'}">${f()}</div>` : '';
 }
 
@@ -163,7 +163,7 @@ function secAudit() {
 }
 
 /* ---------- أوامر ولوحات الحفظ ---------- */
-const settingsRefresh = () => { st.adm.inbox = null; st.adm.settings = null; st.adm.mail = null; st.adm.overview = null; st.adm.audit = null; st.adm.aff = null; };
+const settingsRefresh = () => { st.adm.inbox = null; st.adm.settings = null; st.adm.mail = null; st.adm.overview = null; st.adm.audit = null; st.adm.aff = null; st.adm.subs = null; };
 Object.assign(acts, {
   'fb-read': async (id, el) => { await api('feedback_update', { id: +id, action: el.dataset.st }); st.adm.inbox = null; render(); },
   'fb-del': async id => { if (!confirmDel('حذف هذه الرسالة؟')) return; await api('feedback_update', { id: +id, action: 'delete' }); st.adm.inbox = null; render(); },
@@ -202,6 +202,8 @@ document.addEventListener('submit', async e => {
         from_email: f.elements.from_email.value, from_name: f.elements.from_name.value, site_url: f.elements.site_url.value });
     } else if (f.id === 'adm_wa' || f.id === 'adm_sms') {
       await api('settings_save', { group: f.id.slice(4), values: { on: ck('on'), url: f.elements.url.value, method: f.elements.method.value, body: f.elements.body.value, headers: f.elements.headers.value, clear_headers: ck('clear_headers') } });
+    } else if (f.id === 'adm_subgrant') {
+      await api('sub_grant', { school_id: +f.elements.school_id.value, plan: f.elements.plan.value, ends_at: f.elements.ends_at.value, note: f.elements.note.value }); st.adm.subs = null;
     } else if (f.id === 'adm_affcfg') {
       await api('aff_cfg_save', { rate: +f.elements.rate.value, cap: +f.elements.cap.value, hold: +f.elements.hold.value }); st.adm.aff = null;
     } else if (f.id === 'adm_aff') {
@@ -296,3 +298,22 @@ Object.assign(acts, {
 let affT = 0;
 document.addEventListener('input', e => { if (e.target.id !== 'affq') return; clearTimeout(affT); const v = e.target.value.trim(); affT = setTimeout(async () => { const box = document.getElementById('affres'); if (!box) return; if (v.length < 2) { box.innerHTML = ''; return; } try { const r = await api('aff_users', null, '&q=' + encodeURIComponent(v)); st.affUsers = r.users; box.innerHTML = r.users.map(u => `<div class="item" data-act="aff-pick" data-id="${u.id}" style="cursor:pointer"><div class="t"><b>${esc(u.name)}</b><small>${esc(ROLE_AR[u.role] || u.role)}${u.school ? ' • ' + esc(u.school) : ''}${u.email ? ' • ' + esc(u.email) : ''}${u.phone ? ' • ' + esc(u.phone) : ''}</small></div></div>`).join('') || '<p class="hint">لا نتائج</p>'; } catch (er) { box.innerHTML = '<p class="hint">' + esc(er.message) + '</p>'; } }, 300); });
 Object.assign(acts, { 'aff-pick': id => { const u = (st.affUsers || []).find(x => +x.id === +id); if (!u) return; st.affEdit = { id: '', user_id: u.id, name: u.name, contact: u.email || u.phone || '', rate: null, note: '', active: 1 }; render(); } });
+
+/* ---------- الاشتراكات والمدفوعات ---------- */
+const SUB_ST = { active: 'فعّال', trial: 'تجربة', grace: 'مهلة سماح', canceled: 'ملغى', refunded: 'مسترد' };
+function secSubs() {
+  const D = st.adm.subs; if (!D) return admLoading(); if (D.error) return admErr(D);
+  const pn = k => (D.plans.find(p => p.key === k) || {}).name || k;
+  return `
+  <div class="card"><h3>💳 الاشتراكات (${AD(D.subs.length)})</h3>
+    ${D.subs.length ? D.subs.map(s => `<div style="border-bottom:1px solid #eee;padding:8px 0"><b>${esc(s.school || '—')}</b> — ${esc(pn(s.plan))} (${s.period === 'year' ? 'سنوي' : 'شهري'})
+      <div class="hint">${SUB_ST[s.status] || s.status} • ${s.source === 'hotmart' ? 'Hotmart' : 'يدوي'} • ${AD(s.starts_at)} ← ${s.ends_at ? AD(s.ends_at) : '—'}${s.buyer_email ? ' • ' + esc(s.buyer_email) : ''}${s.note ? ' • ' + esc(s.note) : ''}</div>
+      ${['active', 'trial', 'grace'].includes(s.status) ? `<button class="btn light sm auto" data-act="sub-stop" data-id="${s.id}">إيقاف</button>` : ''}</div>`).join('') : '<p class="hint">لا توجد اشتراكات بعد. الجميع على الباقة المجانية.</p>'}</div>
+  <div class="card"><h3>🎁 منح باقة يدوياً</h3><p class="hint" style="margin:0 0 8px">للحلقات الخيرية أو الهدايا أو التعويض. تُفعَّل فوراً حتى التاريخ المحدد.</p>
+    <form id="adm_subgrant" class="gap"><div class="row"><div><label class="f">الحلقة</label><select name="school_id" required><option value="">اختر…</option>${D.schools.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
+      <div><label class="f">الباقة</label><select name="plan">${D.plans.filter(p => p.key !== 'free').map(p => `<option value="${p.key}">${esc(p.name)}</option>`).join('')}</select></div></div>
+      <div class="row"><div><label class="f">تنتهي في</label><input type="date" name="ends_at" required></div><div><label class="f">ملاحظة</label><input name="note" maxlength="300" placeholder="مثال: حلقة خيرية"></div></div><button class="btn block">منح</button></form></div>
+  <div class="card"><h3>📨 سجل إشعارات Hotmart (آخر ${AD(D.events.length)})</h3>
+    ${D.events.length ? D.events.map(e => `<div class="hint" style="padding:4px 0;border-bottom:1px solid #f0f0f0"><b dir="ltr">${esc(e.event_type)}</b> — ${esc(e.result || '—')} • ${esc(e.created_at)}</div>`).join('') : '<p class="hint">لم تصل إشعارات بعد.</p>'}</div>`;
+}
+Object.assign(acts, { 'sub-stop': async id => { if (!confirmDel('إيقاف هذا الاشتراك الآن؟')) return; try { await api('sub_stop', { id: +id }); st.adm.subs = null; render(); } catch (e) { toast(e.message); } } });

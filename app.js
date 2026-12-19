@@ -860,13 +860,13 @@ const schoolState = s => s.active === false ? '⛔ موقوفة' : (s.expires_at
 const schoolLogoImg = s => s.logo ? `<img class="logo" style="width:44px;height:44px;border-radius:12px" src="${esc(s.logo)}">` : '<div class="avatar">🏫</div>';
 function manageSection() {
   const rq = ['requests', `📨 الطلبات${db.requests.length ? ' (' + db.requests.length + ')' : ''}`];
-  const T = isAdmin() ? [['overview', '📊 نظرة عامة'], rq, ['schools', '🏫 المدارس'], ['solo', '🧑‍🏫 المعلمون المستقلون'], ['school_admin', '👔 مدراء المدارس'], ['teacher', '👨‍🏫 المعلمون'], ['parent', '👪 أولياء الأمور'], ['admin', '🛡 مدراء النظام'], ['inbox', '💬 الرسائل'], ['auth', '🔐 الدخول والرموز'], ['platform', '⚙️ المنصة'], ['aff', '🤝 الشركاء'], ['audit', '🧾 السجل والنسخ']]
+  const T = isAdmin() ? [['overview', '📊 نظرة عامة'], rq, ['schools', '🏫 المدارس'], ['solo', '🧑‍🏫 المعلمون المستقلون'], ['school_admin', '👔 مدراء المدارس'], ['teacher', '👨‍🏫 المعلمون'], ['parent', '👪 أولياء الأمور'], ['admin', '🛡 مدراء النظام'], ['inbox', '💬 الرسائل'], ['auth', '🔐 الدخول والرموز'], ['platform', '⚙️ المنصة'], ['subs', '💳 الاشتراكات'], ['aff', '🤝 الشركاء'], ['audit', '🧾 السجل والنسخ']]
     : db.me.solo ? [['parent', 'أولياء الأمور'], ['myschool', 'حلقتي']] : [[rq[0], 'الطلبات' + (db.requests.length ? ' (' + db.requests.length + ')' : '')], ['teacher', 'المعلمون'], ['parent', 'أولياء الأمور'], ['myschool', 'مدرستي']];
   if (isAdmin() && !st.mtInit) { st.mt = 'overview'; st.mtInit = true; }
   if (!T.some(x => x[0] === st.mt)) st.mt = T[0][0];
   const chips = isAdmin() ? `<div class="hsw"><button type="button" class="hsa" data-act="hs" data-id="1" aria-label="السابق">›</button><div class="hscroll" id="mtabs">${T.map(([k, l]) => `<button class="chip ${st.mt === k ? 'on' : ''}" data-act="mtab" data-id="${k}">${l}</button>`).join('')}</div><button type="button" class="hsa" data-act="hs" data-id="-1" aria-label="التالي">‹</button></div>`
     : `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${T.map(([k, l]) => `<button class="${st.mt === k ? 'on' : ''}" data-act="mtab" data-id="${k}" style="font-size:13px">${l}</button>`).join('')}</div>`;
-  if (['overview', 'inbox', 'auth', 'platform', 'audit', 'aff'].includes(st.mt)) return adminSection(st.mt);
+  if (['overview', 'inbox', 'auth', 'platform', 'audit', 'aff', 'subs'].includes(st.mt)) return adminSection(st.mt);
   let list, addBtn = '';
   if (st.mt === 'requests') {
     list = db.requests.length ? db.requests.map(r => `<div class="item" data-act="view-request" data-id="${r.id}"><div class="avatar">${{ parent: '👪', teacher: '👨‍🏫', school: '🏫', solo: '🧑‍🏫' }[r.role]}</div>

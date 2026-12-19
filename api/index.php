@@ -702,6 +702,27 @@ try {
         audit('hotmart_' . strtolower($ev), $res, 'school:' . $sch);
         out(['ok' => true]);
     }
+    case 'subs_list': {
+        need('admin'); ensureBilling();
+        $subs = q("SELECT sb.id,sb.school_id,sc.name school,sb.plan,sb.period,sb.status,sb.starts_at,sb.ends_at,sb.grace_until,sb.source,sb.buyer_email,sb.note FROM subscriptions sb LEFT JOIN schools sc ON sc.id=sb.school_id ORDER BY sb.id DESC LIMIT 200")->fetchAll();
+        $ev = q("SELECT id,created_at,event_type,result FROM payment_events ORDER BY id DESC LIMIT 60")->fetchAll();
+        $sch = q('SELECT id,name FROM schools ORDER BY name')->fetchAll();
+        $pl = []; foreach (planCfg()['plans'] as $k => $p) $pl[] = ['key' => $k, 'name' => $p['name']];
+        out(['subs' => $subs, 'events' => $ev, 'schools' => $sch, 'plans' => $pl]);
+    }
+    case 'sub_grant': {   // منح باقة يدوياً (حلقات خيرية، هدية، تعويض)
+        need('admin'); ensureBilling(); $b = body(); $sch = (int)($b['school_id'] ?? 0); $plan = (string)($b['plan'] ?? ''); $end = validDate($b['ends_at'] ?? null);
+        if (!$sch || !q('SELECT 1 FROM schools WHERE id=?', [$sch])->fetchColumn()) fail('اختر الحلقة');
+        if (!isset(planCfg()['plans'][$plan]) || $plan === 'free') fail('اختر باقة مدفوعة');
+        if (!$end || $end < date('Y-m-d')) fail('تاريخ الانتهاء مطلوب ويجب أن يكون في المستقبل');
+        q("INSERT INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,note) VALUES (?,?,'month','active',CURDATE(),?,'manual',?,?)", [$sch, $plan, $end, 'manual-' . bin2hex(random_bytes(6)), str('note', 300)]);
+        audit('sub_grant', $plan . ' → ' . $end, 'school:' . $sch); out(['ok' => true]);
+    }
+    case 'sub_stop': {
+        need('admin'); ensureBilling(); $id = (int)(body()['id'] ?? 0);
+        if (!q('SELECT 1 FROM subscriptions WHERE id=?', [$id])->fetchColumn()) fail('غير موجود', 404);
+        q("UPDATE subscriptions SET status='canceled', ends_at=CURDATE() WHERE id=?", [$id]); audit('sub_stop', '', 'sub:' . $id); out(['ok' => true]);
+    }
     case 'aff_list': {
         need('admin'); ensureBilling(); q("UPDATE commissions SET status='payable' WHERE status='pending' AND payable_at<=CURDATE()");
         $af = q("SELECT a.*, u.name u_name, u.role u_role, u.email u_email, u.phone u_phone, (SELECT sc.name FROM schools sc WHERE sc.id=u.school_id) u_school, (SELECT COUNT(*) FROM school_aff s WHERE s.affiliate_id=a.id) schools, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='pending'),0) pending, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='payable'),0) payable, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='paid'),0) paid FROM affiliates a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC")->fetchAll();

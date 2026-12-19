@@ -60,11 +60,12 @@ function ijListSection() {
   return `<div class="card"><h3>📜 الإجازات الصادرة (${list.length})</h3>${list.length ? `<div class="tiles">${list.map(i => `<div class="tile plat" data-act="ij-open" data-id="${i.id}"><span>📜</span><div><b>${esc(i.student)}</b><small>${esc(i.title)} • ${esc(i.date)}${i.status === 'pending' ? ' • ⏳ بانتظار الاعتماد' : ''}</small></div></div>`).join('')}</div>` : empty('📜', 'لا توجد إجازات صادرة. تُصدر من صفحة الطالب الحافظ.')}</div>`;
 }
 
-const SEC_TITLES = { aff: 'الشركاء والإحالة', mysub: 'اشتراكي', riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الطلاب والحلقات', attcfg: 'إعدادات التحضير' };
+const SEC_TITLES = { subs: 'الاشتراكات والمدفوعات', aff: 'الشركاء والإحالة', mysub: 'اشتراكي', riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الطلاب والحلقات', attcfg: 'إعدادات التحضير' };
 const OWN_SECS = ['riwayat', 'ijlist', 'profile'];
 
 function viewSettingsHub() {
   if (staff()) ijLoad();
+  if (isAdmin() && matchMedia('(min-width:960px)').matches) return admShell();
   const k = st.sec;
   if (!k || (!OWN_SECS.includes(k) && !isMgr())) return settingsHub();
   const body = k === 'riwayat' ? riwayatSection() : k === 'ijlist' ? ijListSection() : k === 'profile' ? profileSection() : k === 'halaqat' ? halaqatSection() : k === 'attcfg' ? attCfgSection() : k === 'mysub' ? mySubSection() : manageSection();
@@ -153,3 +154,16 @@ function mySubSection() {
 }
 
 document.addEventListener('submit', async e => { const f = e.target; if (f.id !== 'sub_ref') return; e.preventDefault(); try { await api('ref_apply', { code: f.elements.code.value }); toast('تم ربط الكود ✔'); SUB.d = null; render(); } catch (er) { toast(er.message); } });
+
+/* ---------- لوحة المدير على سطح المكتب: قائمة جانبية مصنّفة وملوّنة (بنمط Keepnova) ---------- */
+const ADM_NAV = [
+  ['العمل اليومي', '#1d4ed8', [['overview', '📊', 'نظرة عامة'], ['requests', '📨', 'طلبات التسجيل'], ['inbox', '💬', 'الرسائل والاقتراحات']]],
+  ['العملاء', '#0f766e', [['schools', '🏫', 'المدارس'], ['solo', '🧑‍🏫', 'المعلمون المستقلون'], ['school_admin', '👔', 'مدراء المدارس'], ['teacher', '👨‍🏫', 'المعلمون'], ['parent', '👪', 'أولياء الأمور'], ['admin', '🛡', 'مدراء النظام']]],
+  ['المبيعات', '#b45309', [['subs', '💳', 'الاشتراكات والمدفوعات'], ['aff', '🤝', 'الشركاء والعمولات']]],
+  ['الإعدادات', '#475569', [['auth', '🔐', 'الدخول والرموز'], ['platform', '⚙️', 'المنصة والدفع'], ['audit', '🧾', 'السجل والنسخ']]]];
+function admShell() {
+  if (!st.sec || OWN_SECS.includes(st.sec)) { st.sec = 'overview'; st.mt = 'overview'; }
+  const k = st.sec, g = ADM_NAV.find(x => x[2].some(i => i[0] === k)), hue = g ? g[1] : '#1d4ed8';
+  const side = ADM_NAV.map(([t, col, items]) => `<div class="asg" style="--g:${col}"><div class="asg-h">${t}</div><div class="asg-i">${items.map(([id, ic, l]) => `<button class="${k === id ? 'on' : ''}" data-act="set-open" data-id="${id}">${ic} ${l}</button>`).join('')}</div></div>`).join('');
+  return `<div class="admshell"><aside>${side}</aside><section class="adm" style="--ph:${hue}">${manageSection()}</section></div>`;
+}
