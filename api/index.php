@@ -1027,6 +1027,7 @@ try {
             }
         } else {
             if ($role === 'teacher' && $school) limitCheck((int)$school, 'teachers');
+            if (in_array($role, ['parent', 'student'], true) && $school && billingEnforced() && empty(planCfg()['plans'][schoolPlanKey((int)$school)]['features']['parent_student_roles'])) fail('حسابات أولياء الأمور والطلاب ضمن باقة «مدرسة / جمعية». يمكنك الترقية من صفحة «اشتراكي» — بياناتك الحالية محفوظة كاملة.', 402);
             if ($newSolo) { q('INSERT INTO schools (name) VALUES (?)', [str('school_name', 120) ?: ('حلقة ' . $name)]); $school = (int)db()->lastInsertId(); }
             $pw = genPass(); $isParent = $role === 'parent'; $byMail = $isParent && $email !== '';
             q('INSERT INTO users (username,name,role,school_id,email,phone,pass_hash,qiraat,solo,must_change) VALUES (?,?,?,?,?,?,?,?,?,?)',

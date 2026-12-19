@@ -17,22 +17,22 @@ return [
         'free' => [
             'name' => 'مجانية', 'price_month' => 0, 'price_year' => 0,
             'limits' => ['teachers' => 0, 'halaqat' => 1, 'students' => 10],
-            'features' => ['certificates' => false, 'period_reports' => false, 'parent_student_roles' => false, 'stats' => false],
+            'features' => ['parent_student_roles' => false],
         ],
         'teacher' => [
             'name' => 'معلم', 'price_month' => 5, 'price_year' => 51,
-            'limits' => ['teachers' => 0, 'halaqat' => 3, 'students' => 40],
-            'features' => ['certificates' => true, 'period_reports' => true, 'parent_student_roles' => false, 'stats' => false],
+            'limits' => ['teachers' => 0, 'halaqat' => 3, 'students' => 50],
+            'features' => ['parent_student_roles' => false],
         ],
         'school' => [
             'name' => 'مدرسة / جمعية', 'price_month' => 26, 'price_year' => 264,
             'limits' => ['teachers' => 10, 'halaqat' => 20, 'students' => 200],
-            'features' => ['certificates' => true, 'period_reports' => true, 'parent_student_roles' => true, 'stats' => true],
+            'features' => ['parent_student_roles' => true],
         ],
         'enterprise' => [
             'name' => 'مؤسسات', 'price_month' => null, 'price_year' => null,
             'limits' => ['teachers' => null, 'halaqat' => null, 'students' => null],
-            'features' => ['certificates' => true, 'period_reports' => true, 'parent_student_roles' => true, 'stats' => true],
+            'features' => ['parent_student_roles' => true],
         ],
     ],
 
