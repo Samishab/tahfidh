@@ -688,3 +688,14 @@ input[type=search]{-webkit-appearance:none;appearance:none}
 .as-leg .lg{border-radius:8px;padding:0 8px;font-size:inherit}
 .as-pd{text-align:center;font-size:11.5px;color:#556;margin:8px 0 0}
 .as-tch{text-align:center;font-weight:700;font-size:15px;color:#0e2f62;margin:-4px 0 6px}
+
+/* ---------- لوحة المدير بنمط Keepnova: لون لكل قسم + بانر ترحيب ---------- */
+.adm{--ph:#1d4ed8}
+.adm .card{border-top:4px solid var(--ph);border-radius:14px}
+.adm .card>h3:first-child,.adm .card>form>h3:first-child{color:var(--ph);font-weight:800;background:color-mix(in srgb,var(--ph) 9%,transparent);margin:-14px -14px 12px;padding:10px 14px;border-radius:10px 10px 0 0}
+.adm .card .btn:not(.light):not(.ghost):not(.red):not(.gold):not(.sm){background:var(--ph);border-color:var(--ph)}
+.adm .kp i{color:var(--ph)}
+.wm-hero{position:relative;overflow:hidden;border-radius:18px;padding:20px 22px;color:#fff;margin-bottom:12px;background:linear-gradient(110deg,#1e293b 0%,#1d4ed8 45%,#0f766e 78%,#a16207 100%)}
+.wm-hero h2{font-size:22px;font-weight:800;margin:4px 0 6px}.wm-hero p{opacity:.92;font-size:14px;margin:0}.wm-hero small{opacity:.85}
+.wm-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.wm-chips a{padding:6px 14px;border-radius:999px;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,.35);cursor:pointer;font-size:13.5px}.wm-chips a:hover{filter:brightness(1.15)}
+.sg-h{border-inline-start:5px solid #0b5d45;padding-inline-start:8px}

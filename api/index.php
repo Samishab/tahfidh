@@ -704,19 +704,24 @@ try {
     }
     case 'aff_list': {
         need('admin'); ensureBilling(); q("UPDATE commissions SET status='payable' WHERE status='pending' AND payable_at<=CURDATE()");
-        $af = q("SELECT a.*, (SELECT COUNT(*) FROM school_aff s WHERE s.affiliate_id=a.id) schools, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='pending'),0) pending, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='payable'),0) payable, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='paid'),0) paid FROM affiliates a ORDER BY a.id DESC")->fetchAll();
+        $af = q("SELECT a.*, u.name u_name, u.role u_role, u.email u_email, u.phone u_phone, (SELECT sc.name FROM schools sc WHERE sc.id=u.school_id) u_school, (SELECT COUNT(*) FROM school_aff s WHERE s.affiliate_id=a.id) schools, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='pending'),0) pending, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='payable'),0) payable, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='paid'),0) paid FROM affiliates a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC")->fetchAll();
         $cm = q("SELECT c.*, a.name aff_name, s.name school_name FROM commissions c JOIN affiliates a ON a.id=c.affiliate_id LEFT JOIN schools s ON s.id=c.school_id ORDER BY c.id DESC LIMIT 200")->fetchAll();
         $sc = q("SELECT s.id,s.name FROM schools s ORDER BY s.name")->fetchAll(); $lk = q('SELECT school_id,affiliate_id FROM school_aff')->fetchAll();
         out(['affiliates' => $af, 'commissions' => $cm, 'schools' => $sc, 'links' => $lk, 'cfg' => affCfg()]);
     }
+    case 'aff_users': {   // بحث في المستخدمين لاستيرادهم كمسوّقين
+        need('admin'); $s = trim((string)($_GET['q'] ?? '')); if (mb_strlen($s) < 2) out(['users' => []]); $lk = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $s) . '%';
+        out(['users' => q("SELECT u.id,u.name,u.role,u.email,u.phone,u.username,sc.name school FROM users u LEFT JOIN schools sc ON sc.id=u.school_id WHERE u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR u.username LIKE ? ORDER BY u.name LIMIT 15", [$lk, $lk, $lk, $lk])->fetchAll()]);
+    }
     case 'aff_save': {
         need('admin'); ensureBilling(); $b = body(); $id = (int)($b['id'] ?? 0);
+        $uid = (int)($b['user_id'] ?? 0) ?: null; if ($uid && !q('SELECT 1 FROM users WHERE id=?', [$uid])->fetchColumn()) fail('مستخدم غير موجود');
         $name = str('name', 120); $contact = str('contact', 190); $note = str('note', 300); $act = !isset($b['active']) || $b['active'] ? 1 : 0;
         $rate = ($b['rate'] ?? '') === '' || $b['rate'] === null ? null : max(0, min(100, (float)$b['rate']));
         if ($name === '') fail('اسم المسوّق مطلوب');
-        if ($id) q('UPDATE affiliates SET name=?, contact=?, rate=?, active=?, note=? WHERE id=?', [$name, $contact, $rate, $act, $note, $id]);
+        if ($id) q('UPDATE affiliates SET name=?, contact=?, user_id=?, rate=?, active=?, note=? WHERE id=?', [$name, $contact, $uid, $rate, $act, $note, $id]);
         else { do { $code = strtoupper(substr(str_shuffle('ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), 0, 6)); } while (q('SELECT 1 FROM affiliates WHERE code=?', [$code])->fetchColumn());
-            q('INSERT INTO affiliates (name,contact,code,rate,active,note) VALUES (?,?,?,?,?,?)', [$name, $contact, $code, $rate, $act, $note]); $id = (int)db()->lastInsertId(); }
+            q('INSERT INTO affiliates (name,contact,code,user_id,rate,active,note) VALUES (?,?,?,?,?,?,?)', [$name, $contact, $code, $uid, $rate, $act, $note]); $id = (int)db()->lastInsertId(); }
         audit('aff_save', $name, 'aff:' . $id); out(['ok' => true, 'id' => $id]);
     }
     case 'aff_cfg_save': {

@@ -18,21 +18,19 @@ const admLoading = () => `<div class="card">${empty('⏳', 'جارٍ التحم�
 const admErr = d => `<div class="card"><div class="info err">${esc(d.error)}</div><button class="btn block light" style="margin-top:10px" data-act="adm-reload">إعادة المحاولة</button></div>`;
 const sw = (name, label, on, hint = '') => `<label class="sw"><span>${label}${hint ? `<small>${hint}</small>` : ''}</span><input type="checkbox" name="${name}" ${on ? 'checked' : ''}></label>`;
 
+const ADM_HUE = { overview: '#1d4ed8', inbox: '#be185d', auth: '#475569', platform: '#475569', audit: '#475569', aff: '#b45309' };
 function adminSection(k) {
-  if (k === 'overview') return secOverview();
-  if (k === 'auth') return secAuth();
-  if (k === 'platform') return secPlatform();
-  if (k === 'audit') return secAudit();
-  if (k === 'inbox') return secInbox();
-  if (k === 'aff') return secAff();
-  return '';
+  const f = { overview: secOverview, auth: secAuth, platform: secPlatform, audit: secAudit, inbox: secInbox, aff: secAff }[k];
+  return f ? `<div class="adm" style="--ph:${ADM_HUE[k] || '#1d4ed8'}">${f()}</div>` : '';
 }
 
 /* ---------- نظرة عامة ---------- */
 function secOverview() {
   const d = st.adm.overview; if (!d) return admLoading(); if (d.error) return admErr(d);
   const c = d.counts, kp = (ic, n, l, act) => `<div class="kp" ${act ? `data-act="mtab" data-id="${act}" style="cursor:pointer"` : ''}><i>${ic}</i><b>${n}</b><span>${l}</span></div>`;
+  const dn = new Date().toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), hl = [['📨 الطلبات' + (c.pending ? ' (' + c.pending + ')' : ''), 'requests', '#be185d'], ['🏫 المدارس', 'schools', '#0f766e'], ['🤝 الشركاء', 'aff', '#b45309'], ['💬 الرسائل', 'inbox', '#6d28d9'], ['⚙️ المنصة', 'platform', '#475569']];
   return `
+  <div class="wm-hero"><small>${dn}</small><h2>أهلاً بك، ${esc(db.me.name)}</h2>${c.pending ? `<p>لديك ${c.pending} طلب تسجيل بانتظار المراجعة.</p>` : '<p>لا توجد طلبات معلّقة.</p>'}<div class="wm-chips">${hl.map(([l, k, col]) => `<a data-act="mtab" data-id="${k}" style="background:${col}">${l}</a>`).join('')}</div></div>
   ${c.pending ? `<div class="card" data-act="mtab" data-id="requests" style="cursor:pointer;border:1.5px solid var(--gold);background:var(--gold2)"><h3>📨 ${c.pending} طلب تسجيل بانتظار موافقتك <span class="more">مراجعة ›</span></h3></div>` : ''}
   <div class="card"><h3>🧭 المنصة بالأرقام</h3>
     <div class="kg">${kp('🏫', c.schools, 'مدرسة', 'schools')}${kp('🧑‍🏫', c.solo, 'معلم مستقل', 'solo')}${kp('👨‍🏫', c.teachers, 'معلم', 'teacher')}
@@ -207,7 +205,7 @@ document.addEventListener('submit', async e => {
     } else if (f.id === 'adm_affcfg') {
       await api('aff_cfg_save', { rate: +f.elements.rate.value, cap: +f.elements.cap.value, hold: +f.elements.hold.value }); st.adm.aff = null;
     } else if (f.id === 'adm_aff') {
-      await api('aff_save', { id: +f.elements.id.value || 0, name: f.elements.name.value, contact: f.elements.contact.value, rate: f.elements.rate.value, note: f.elements.note.value, active: ck('active') }); st.affEdit = null; st.adm.aff = null;
+      await api('aff_save', { id: +f.elements.id.value || 0, user_id: +f.elements.user_id.value || 0, name: f.elements.name.value, contact: f.elements.contact.value, rate: f.elements.rate.value, note: f.elements.note.value, active: ck('active') }); st.affEdit = null; st.adm.aff = null;
     } else if (f.id === 'adm_afflink') {
       await api('aff_link', { school_id: +f.elements.school_id.value, affiliate_id: +f.elements.affiliate_id.value || 0 }); st.adm.aff = null;
     } else if (f.id === 'adm_billing') {
@@ -273,14 +271,15 @@ function secAff() {
   <div class="card"><h3>👥 المسوّقون</h3>
     ${A.affiliates.map(a => `<div style="border:1px solid #dfe8e1;border-radius:12px;padding:10px;margin-bottom:8px;${+a.active ? '' : 'opacity:.55'}">
       <b>${esc(a.name)}</b> <span class="hint">الكود</span> <b dir="ltr" style="letter-spacing:1px">${esc(a.code)}</b>
-      <div class="hint">${esc(a.contact || '')} • حلقات: ${AD(a.schools)} • معلّق ${m(a.pending)} • مستحق ${m(a.payable)} • مدفوع ${m(a.paid)}${a.rate !== null ? ' • نسبة خاصة ' + AD(a.rate) + '%' : ''}</div>
+      ${a.u_name ? `<div class="hint">👤 مستخدم مستورد: <b>${esc(a.u_name)}</b> (${esc(ROLE_AR[a.u_role] || a.u_role)})${a.u_school ? ' • ' + esc(a.u_school) : ''}${a.u_email ? ' • ' + esc(a.u_email) : ''}${a.u_phone ? ' • ' + esc(a.u_phone) : ''}</div>` : ''}<div class="hint">${esc(a.contact || '')} • حلقات: ${AD(a.schools)} • معلّق ${m(a.pending)} • مستحق ${m(a.payable)} • مدفوع ${m(a.paid)}${a.rate !== null ? ' • نسبة خاصة ' + AD(a.rate) + '%' : ''}</div>
       <button class="btn light sm auto" data-act="aff-edit" data-id="${a.id}">تعديل</button></div>`).join('') || '<p class="hint">لا يوجد مسوّقون بعد.</p>'}
-    <form id="adm_aff" class="gap" style="margin-top:8px"><input type="hidden" name="id" value="${st.affEdit ? st.affEdit.id : ''}">
-      <h3 style="margin:0">${st.affEdit ? 'تعديل مسوّق' : 'إضافة مسوّق'}</h3>
+    <div style="margin-top:10px"><label class="f">📥 استيراد من المستخدمين <span class="hint">(معلم، مدير حلقة، طالب، ولي أمر… ابحث بالاسم أو البريد أو الجوال)</span></label><input id="affq" placeholder="اكتب حرفين على الأقل" autocomplete="off"><div id="affres"></div></div>
+    <form id="adm_aff" class="gap" style="margin-top:8px"><input type="hidden" name="id" value="${st.affEdit && st.affEdit.id ? st.affEdit.id : ''}"><input type="hidden" name="user_id" value="${st.affEdit && st.affEdit.user_id ? st.affEdit.user_id : ''}">
+      <h3 style="margin:0">${st.affEdit && st.affEdit.id ? 'تعديل مسوّق' : st.affEdit ? 'مسوّق من مستخدم مستورد' : 'إضافة مسوّق'}</h3>
       <div class="row"><div><label class="f">الاسم</label><input name="name" maxlength="120" required value="${esc(st.affEdit ? st.affEdit.name : '')}"></div><div><label class="f">التواصل (بريد/جوال)</label><input name="contact" maxlength="190" value="${esc(st.affEdit ? st.affEdit.contact : '')}"></div></div>
       <div class="row"><div><label class="f">نسبة خاصة % <span class="hint">(فارغة = الافتراضية)</span></label><input type="number" name="rate" min="0" max="100" step="0.5" value="${st.affEdit && st.affEdit.rate !== null ? st.affEdit.rate : ''}"></div><div><label class="f">ملاحظة</label><input name="note" maxlength="300" value="${esc(st.affEdit ? st.affEdit.note : '')}"></div></div>
       ${sw('active', 'فعّال', !st.affEdit || +st.affEdit.active)}
-      <div class="bgrid"><button class="btn">${st.affEdit ? 'حفظ التعديل' : 'إضافة وتوليد كود'}</button>${st.affEdit ? '<button type="button" class="btn light" data-act="aff-edit" data-id="">إلغاء</button>' : ''}</div></form></div>
+      <div class="bgrid"><button class="btn">${st.affEdit && st.affEdit.id ? 'حفظ التعديل' : 'إضافة وتوليد كود'}</button>${st.affEdit ? '<button type="button" class="btn light" data-act="aff-edit" data-id="">إلغاء</button>' : ''}</div></form></div>
   <div class="card"><h3>🔗 ربط حلقة بمسوّق</h3>
     <form id="adm_afflink" class="gap"><div class="row"><div><label class="f">الحلقة</label><select name="school_id" required><option value="">اختر…</option>${A.schools.map(s => `<option value="${s.id}">${esc(s.name)}${A.links.find(l => +l.school_id === +s.id) ? ' ✔' : ''}</option>`).join('')}</select></div>
       <div><label class="f">المسوّق</label><select name="affiliate_id"><option value="">— بلا مسوّق (فك الربط) —</option>${A.affiliates.map(a => `<option value="${a.id}">${esc(a.name)} (${esc(a.code)})</option>`).join('')}</select></div></div><button class="btn block">حفظ الربط</button></form></div>
@@ -293,3 +292,7 @@ Object.assign(acts, {
   'aff-edit': id => { st.affEdit = id ? (st.adm.aff.affiliates.find(a => +a.id === +id) || null) : null; render(); },
   'aff-pay': async (id, el) => { try { const to = el.dataset.st; if (!confirmDel(to === 'paid' ? 'تأكيد أنك حوّلت المبلغ للمسوّق؟' : 'إلغاء هذه العمولة؟')) return; await api('aff_pay', { id: +id, status: to }); st.adm.aff = null; render(); } catch (e) { toast(e.message); } }
 });
+
+let affT = 0;
+document.addEventListener('input', e => { if (e.target.id !== 'affq') return; clearTimeout(affT); const v = e.target.value.trim(); affT = setTimeout(async () => { const box = document.getElementById('affres'); if (!box) return; if (v.length < 2) { box.innerHTML = ''; return; } try { const r = await api('aff_users', null, '&q=' + encodeURIComponent(v)); st.affUsers = r.users; box.innerHTML = r.users.map(u => `<div class="item" data-act="aff-pick" data-id="${u.id}" style="cursor:pointer"><div class="t"><b>${esc(u.name)}</b><small>${esc(ROLE_AR[u.role] || u.role)}${u.school ? ' • ' + esc(u.school) : ''}${u.email ? ' • ' + esc(u.email) : ''}${u.phone ? ' • ' + esc(u.phone) : ''}</small></div></div>`).join('') || '<p class="hint">لا نتائج</p>'; } catch (er) { box.innerHTML = '<p class="hint">' + esc(er.message) + '</p>'; } }, 300); });
+Object.assign(acts, { 'aff-pick': id => { const u = (st.affUsers || []).find(x => +x.id === +id); if (!u) return; st.affEdit = { id: '', user_id: u.id, name: u.name, contact: u.email || u.phone || '', rate: null, note: '', active: 1 }; render(); } });
