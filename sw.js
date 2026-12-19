@@ -1,5 +1,5 @@
-const CACHE = 'tahfidh-v129';
-const ASSETS = ['app/index.html', 'style.css', 'quran.js', 'app.js', 'report.js', 'extras.js', 'ccodes.js', 'admin.js', 'ijaza.js', 'settings.js', 'attendance.js', 'icon.svg', 'manifest.json'];
+const CACHE = 'tahfidh-v131';
+const ASSETS = ['app/index.html', 'style.css', 'quran.js', 'app.js', 'report.js', 'extras.js', 'ccodes.js', 'i18n.js', 'admin.js', 'ijaza.js', 'settings.js', 'attendance.js', 'icon.svg', 'manifest.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

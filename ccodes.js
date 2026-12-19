@@ -7,11 +7,12 @@ const CC_EN_X = { ES: 'Spain Andalus Andalusia', AE: 'UAE Emirates', GB: 'UK Eng
 const CC_LIST = (() => {
   let dn = null; try { dn = new Intl.DisplayNames(['ar'], { type: 'region' }); } catch { }
   const code = Object.fromEntries(CC_TABLE);
-  return CC_TABLE.map(([iso, code]) => ({ iso, code, name: CC_NAMES[iso] || (dn && dn.of(iso)) || iso })).concat(CC_ALIAS.map(([iso, name]) => ({ iso, code: code[iso], name })))
+  const en = iso => (CC_EN && CC_EN.of(iso)) || iso;
+  return CC_TABLE.map(([iso, code]) => ({ iso, code, name: CC_NAMES[iso] || (dn && dn.of(iso)) || iso, en: iso === 'ES' ? 'Spain (Andalusia)' : en(iso) })).concat(CC_ALIAS.map(([iso, name]) => ({ iso, code: code[iso], name, en: 'Spain' })))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 })();
 const ccNorm = s => s.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');   // ليجد البحثُ «اسبانيا» و«إسبانيا»
-const ccLabel = c => `${c.name} +${c.code}`;
+const ccLabel = c => `${(typeof LANG !== 'undefined' && LANG === 'en') ? c.en : c.name} +${c.code}`;
 function ccDatalist() {
   if (document.getElementById('cclist')) return;
   const d = document.createElement('datalist'); d.id = 'cclist';
@@ -30,14 +31,14 @@ function ccEnhance() {
     const wrap = document.createElement('div'); wrap.className = 'phf';
     const c = document.createElement('input'); c.className = 'phf-cc'; c.setAttribute('list', 'cclist'); c.placeholder = 'الدولة أو الرمز'; c.autocomplete = 'off'; c.dir = 'rtl'; c.value = pre; c.setAttribute('aria-label', 'رمز الدولة');
     n.parentNode.insertBefore(wrap, n); wrap.appendChild(c); wrap.appendChild(n); n.value = num; n.placeholder = 'رقم الجوال'; n.dir = 'ltr';
-    const upd = () => { const k = ccBy(c.value); n.placeholder = k ? ccFmt(k.iso)[2] + ' (بدون 0 في البداية)' : 'رقم الجوال'; n.value = n.value.replace(/^0+/, ''); };
+    const upd = () => { const k = ccBy(c.value); n.placeholder = k ? ccFmt(k.iso)[2] + (typeof LANG !== 'undefined' && LANG === 'en' ? ' (no leading 0)' : ' (بدون 0 في البداية)') : (typeof LANG !== 'undefined' && LANG === 'en' ? 'Phone number' : 'رقم الجوال'); n.value = n.value.replace(/^0+/, ''); };
     c.addEventListener('input', upd); c.addEventListener('change', upd); n.addEventListener('blur', () => { if (c.value) n.value = n.value.replace(/^0+/, ''); }); upd();
   });
 }
 /* صيغة الرقم الوطني (بلا صفر البداية) لكل دولة: [أقل طول، أكبر طول، مثال] */
 const CC_FMT = { SA: [9, 9, '5xxxxxxxx'], AE: [9, 9, '5xxxxxxxx'], KW: [8, 8, '5xxxxxxx'], QA: [8, 8, '3xxxxxxx'], BH: [8, 8, '3xxxxxxx'], OM: [8, 8, '9xxxxxxx'], EG: [10, 10, '10xxxxxxxx'], JO: [9, 9, '7xxxxxxxx'], PS: [9, 9, '5xxxxxxxx'], LB: [7, 8, '3xxxxxx'], SY: [9, 9, '9xxxxxxxx'], IQ: [10, 10, '7xxxxxxxxx'], YE: [9, 9, '7xxxxxxxx'], SD: [9, 9, '9xxxxxxxx'], LY: [9, 9, '9xxxxxxxx'], TN: [8, 8, '2xxxxxxx'], DZ: [9, 9, '5xxxxxxxx'], MA: [9, 9, '6xxxxxxxx'], MR: [8, 8, '2xxxxxxx'], TR: [10, 10, '5xxxxxxxxx'], PK: [10, 10, '3xxxxxxxxx'], IN: [10, 10, '9xxxxxxxxx'], BD: [10, 10, '1xxxxxxxxx'], ID: [9, 12, '8xxxxxxxxx'], MY: [9, 10, '1xxxxxxxx'], US: [10, 10, '2xxxxxxxxx'], CA: [10, 10, '2xxxxxxxxx'], GB: [10, 10, '7xxxxxxxxx'], DE: [10, 11, '15xxxxxxxxx'], FR: [9, 9, '6xxxxxxxx'], ES: [9, 9, '6xxxxxxxx'], NG: [10, 10, '8xxxxxxxxx'], SO: [8, 9, '6xxxxxxx'], ET: [9, 9, '9xxxxxxxx'] };
 const ccFmt = iso => CC_FMT[iso] || [6, 14, 'xxxxxxxx'];
-const ccBy = v => { const d = ccDigits(v); const L = CC_LIST.filter(c => c.code === d); const lab = String(v).replace(/\s*\+.*/, '').trim(); return L.find(c => c.name === lab) || L[0] || null; };
+const ccBy = v => { const d = ccDigits(v); const L = CC_LIST.filter(c => c.code === d); const lab = String(v).replace(/\s*\+.*/, '').trim(); return L.find(c => c.name === lab || c.en === lab) || L[0] || null; };
 /* قبل إرسال النموذج: يُدمج الرمز المختار في الرقم بصيغة دولية +الرمز الرقم */
 document.addEventListener('submit', e => {
   e.target.querySelectorAll('.phf').forEach(w => {

@@ -1,6 +1,6 @@
 /* يولّد صفحات الموقع التسويقي (الجذر): node tools/build-site.js */
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
-const V = 7, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
+const V = 9, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
 const nav = [['/', 'الرئيسية'], ['/product.html', 'المنتج'], ['/pricing.html', 'الأسعار'], ['/#waqf', 'اكفل حلقة']];
 const head = (title, desc, file) => `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -71,5 +71,71 @@ pages['legal.html'] = head(`السياسات — ${NAME}`, 'سياسة الخص�
 <h2 id="terms">الشروط والأحكام</h2><p>الخدمة مخصصة لخدمة القرآن وأهله. أنت مسؤول عن صحة البيانات التي تُدخلها وعن حفظ بيانات الدخول. لا تُحذف بياناتك عند انتهاء الاشتراك، وتعود لباقة مجانية بحدودها. نحتفظ بحق تعديل الباقات والأسعار مع إعلان مسبق.</p>
 <h2 id="refund">سياسة الاسترداد</h2><p>يمكنك طلب استرداد قيمة الاشتراك وفق سياسة الضمان في Hotmart خلال المدة المحددة فيها. يتوقف الاشتراك فور الاسترداد وتبقى بياناتك محفوظة.</p></div></section>` + foot;
 pages['index.html'] = pages['index.html'].replace('</head>', '<script>if (!/[?&]site=1/.test(location.search) && (matchMedia("(display-mode: standalone)").matches || navigator.standalone)) location.replace("/app/");</script></head>');
+/* ===== English pages (/en/) ===== */
+const NAME_EN = 'Saheb Al-Quran';
+const AR_LINK = f => `<a class="lang" href="/${f === 'index.html' ? '' : f}" hreflang="ar" lang="ar">العربية</a>`;
+const EN_LINK = f => `<a class="lang" href="/en/${f === 'index.html' ? '' : f}" hreflang="en" lang="en">English</a>`;
+const navEn = [['/en/', 'Home'], ['/en/product.html', 'Product'], ['/en/pricing.html', 'Pricing']];
+const headEn = (title, desc, file) => `<!doctype html>
+<html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title><meta name="description" content="${desc}"><meta name="theme-color" content="#0b5d45">
+<link rel="canonical" href="${URL}/en/${file === 'index.html' ? '' : file}"><link rel="alternate" hreflang="ar" href="${URL}/${file === 'index.html' ? '' : file}"><link rel="alternate" hreflang="en" href="${URL}/en/${file === 'index.html' ? '' : file}"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${URL}/en/${file === 'index.html' ? '' : file}"><meta property="og:locale" content="en_US">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site.css?v=${V}">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"${NAME_EN}","applicationCategory":"EducationalApplication","operatingSystem":"Web, Android, iOS","inLanguage":"en","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script>try{var m=location.search.match(/[?&]ref=([A-Za-z0-9]{3,20})/);if(m)localStorage.setItem("tahfidh_ref",m[1].toUpperCase());localStorage.setItem("tahfidh_lang","en")}catch(e){}</script></head><body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="hd"><div class="wrap hd-in"><a class="brand" href="/en/"><img src="/icon.svg" alt="" width="36" height="36"><b>${NAME_EN}</b></a>
+<nav aria-label="Main menu">${navEn.map(n => `<a href="${n[0]}">${n[1]}</a>`).join('')}</nav>
+${AR_LINK(file)}<a class="btn sm" href="/app/">Open the app</a></div></header><main id="main">`;
+const footEn = `</main><footer class="ft"><div class="wrap"><div class="ft-g"><div><b>${NAME_EN}</b><p>A platform for tracking and reviewing Quran memorization, from your phone or browser.</p></div>
+<div><b>Platform</b><a href="/en/product.html">Product</a><a href="/en/pricing.html">Pricing</a><a href="/app/">Open the app</a></div>
+<div><b>Legal</b><a href="/legal.html#privacy">Privacy policy (Arabic)</a><a href="/legal.html#terms">Terms (Arabic)</a><a href="/legal.html#refund">Refund policy (Arabic)</a></div>
+<div><b>Contact</b><p><a href="mailto:support@tahfidh.ipickhost.com">support@tahfidh.ipickhost.com</a></p></div></div><p class="cp">© ${NAME_EN} — in service of the Quran and its people</p></div></footer></body></html>`;
+const ctaEn = `<section class="sec alt"><div class="wrap c"><h2>Start free today</h2><p>Register your halaqa in minutes and start recording recitation from your phone.</p><a class="btn" href="/app/">Start free</a></div></section>`;
+const FAQ_EN = [
+  ['What happens to my data if my subscription ends?', 'We never delete anything. Your data stays complete and you return to the free plan. If you exceed its limits you cannot add new items until you upgrade or reduce, while recitation, attendance and export remain available.'],
+  ['Can I cancel at any time?', 'Yes. Cancellation is done through Hotmart and your subscription continues until the end of the paid period.'],
+  ['Is there a refund?', 'Yes, according to the refund policy (see the Legal links in the footer).'],
+  ['Can I upgrade or downgrade?', 'Yes, from the “My subscription” page inside the app.'],
+  ['Is my data safe?', 'It is kept on a protected server, passwords are hashed, and every deletion goes through a trash bin with a confirmation code.'],
+  ['How does payment work?', 'Through Hotmart in US dollars: credit card, PayPal, Apple Pay or Google Pay.']];
+const priceEn = () => `<div class="seg" role="group" aria-label="Billing period"><button class="on" data-p="month">Monthly</button><button data-p="year">Yearly — 2 months free</button></div>
+<div class="plans">
+<article class="plan"><h3>Free</h3><div class="pr"><b>$0</b></div><ul><li>1 halaqa</li><li>Up to 10 students</li><li>All features: recitation, attendance, reports, certificates</li></ul><a class="btn ghost" href="/app/">Start free</a></article>
+<article class="plan"><h3>Teacher</h3><div class="pr"><b data-m="5" data-y="51">$5</b><small data-u>/ month</small></div><ul><li>3 halaqat</li><li>Up to 40 students</li><li>All features: recitation, attendance, reports, certificates</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=1x74nv4u" data-hy="https://pay.hotmart.com/E109041744T?off=nxm8m9pn" href="https://pay.hotmart.com/E109041744T?off=1x74nv4u" rel="noopener">Subscribe</a></article>
+<article class="plan hot"><span class="tag">Most popular</span><h3>School / Association</h3><div class="pr"><b data-m="26" data-y="264">$26</b><small data-u>/ month</small></div><ul><li>20 halaqat and 10 teachers</li><li>Up to 200 students</li><li>Parent and student accounts</li><li>All features</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=v9of8ex3" data-hy="https://pay.hotmart.com/E109041744T?off=1foiidlt" href="https://pay.hotmart.com/E109041744T?off=v9of8ex3" rel="noopener">Subscribe</a></article>
+<article class="plan"><h3>Institutions</h3><div class="pr"><b>Contact us</b></div><ul><li>Unlimited</li><li>Customized to your needs</li></ul><a class="btn ghost" href="mailto:support@tahfidh.ipickhost.com">Email us</a></article></div>
+<p class="note">Prices are in US dollars. Your data is never deleted when a subscription ends. Use the same email as your app account when paying so your subscription activates automatically. 14-day trial with all School-plan features at sign-up.</p>`;
+const scriptEn = script.replace("'/ سنة':'/ شهر'", "'/ year':'/ month'");
+const featEn = [['📖', 'Daily recitation', 'Record memorization and review; the system tracks each student’s position in the Mushaf.'], ['✅', 'Quick attendance', 'Present, late or absent in one tap, with times filled in automatically.'], ['🕌', 'Independent halaqat', 'Each halaqa has its own days, times and grading scale.'], ['🖨', 'A4 reports', 'Weekly and monthly sheets ready to print on one page.'], ['🏅', 'Certificates and ijazas', 'Issue certificates and ijazas from ready templates.'], ['👪', 'Multiple roles', 'Manager, teacher, parent and student, each with their own permissions.'], ['🗑', 'Trash bin', 'Every deletion needs a confirmation code and can be restored.'], ['📱', 'Phone and browser', 'Works on any device and installs like an app.']];
+const pagesEn = {};
+pagesEn['index.html'] = headEn(`${NAME_EN} — Run your halaqa with ease`, 'An Arabic-first platform for Quran halaqa management: recitation, attendance, reports and certificates. Start free.', 'index.html') + `
+<section class="hero"><div class="wrap hero-in"><div><h1>Run your halaqa with ease… and focus on recitation</h1><p>Daily recitation with each student’s exact place in the Mushaf, quick attendance, and print-ready reports — from your phone, with no paper notebooks.</p>
+<div class="acts"><a class="btn" href="/app/">Start free</a><a class="btn ghost" href="/en/product.html">See how it works</a></div></div>
+<img class="shot hero-shot" src="/shots/recite.jpg" width="410" height="842" alt="Recitation entry screen in the app"></div></section>
+<section class="sec"><div class="wrap"><h2>The problem we solve</h2><div class="grid4"><div class="card"><h3>📒 Paper notebooks</h3><p>They get scattered and lost over time.</p></div><div class="card"><h3>📍 Losing the student’s place</h3><p>Where did they stop? What did they review?</p></div><div class="card"><h3>✍ Handwritten reports</h3><p>Hours every week.</p></div><div class="card"><h3>👪 Parents in the dark</h3><p>No clear follow-up on their child.</p></div></div></div></section>
+<section class="sec alt"><div class="wrap"><h2>Features</h2><div class="grid4">${featEn.map(f => `<div class="card"><h3>${f[0]} ${f[1]}</h3><p>${f[2]}</p></div>`).join('')}</div></div></section>
+<section class="sec"><div class="wrap"><h2>Screenshots</h2><div class="grid3"><figure><img class="shot" src="/shots/recite.jpg" width="410" height="842" loading="lazy" alt="Recitation entry"><figcaption>Record recitation in seconds</figcaption></figure><figure><img class="shot" src="/shots/attendance.jpg" width="410" height="842" loading="lazy" alt="Attendance"><figcaption>Take attendance in a tap</figcaption></figure><figure><img class="shot" src="/shots/report.jpg" width="410" height="842" loading="lazy" alt="Monthly report"><figcaption>A print-ready monthly report</figcaption></figure></div></div></section>
+<section class="sec alt"><div class="wrap"><h2>Start in 3 steps</h2><ol class="steps"><li><b>Sign up</b> for free.</li><li><b>Add</b> your halaqa and students.</li><li><b>Start</b> recitation and attendance.</li></ol></div></section>
+<section class="sec"><div class="wrap"><h2>Pricing</h2>${priceEn()}<p class="c"><a href="/en/pricing.html">Plan details and comparison →</a></p></div></section>
+<section class="sec alt"><div class="wrap narrow"><h2>Frequently asked questions</h2>${faq(FAQ_EN)}</div></section>` + ctaEn + scriptEn + footEn;
+pagesEn['pricing.html'] = headEn(`Pricing — ${NAME_EN}`, 'Free and paid plans for managing Quran halaqat, monthly or yearly.', 'pricing.html') + `
+<section class="sec"><div class="wrap"><h1>Pricing</h1><p class="c">Start free and upgrade when you need to. Recitation and attendance are always free.</p>${priceEn()}</div></section>
+<section class="sec alt"><div class="wrap"><h2>Plan comparison</h2><div class="tw"><table><thead><tr><th></th><th>Free</th><th>Teacher</th><th>School / Association</th><th>Institutions</th></tr></thead><tbody>
+<tr><th>Halaqat</th><td>1</td><td>3</td><td>20</td><td>Unlimited</td></tr><tr><th>Students</th><td>10</td><td>40</td><td>200</td><td>Unlimited</td></tr><tr><th>Teachers</th><td>—</td><td>—</td><td>10</td><td>Unlimited</td></tr>
+<tr><th>All features (recitation, attendance, reports, certificates, export)</th><td>✔</td><td>✔</td><td>✔</td><td>✔</td></tr><tr><th>Parent and student accounts</th><td>—</td><td>—</td><td>✔</td><td>✔</td></tr></tbody></table></div></div></section>
+<section class="sec"><div class="wrap narrow"><h2>Frequently asked questions</h2>${faq(FAQ_EN)}</div></section>` + ctaEn + scriptEn + footEn;
+pagesEn['product.html'] = headEn(`Product — ${NAME_EN}`, 'A tour of Saheb Al-Quran: a teacher’s day, a school with several halaqat, and a parent following their child.', 'product.html') + `
+<section class="sec"><div class="wrap"><h1>Platform tour</h1><div class="grid4">${featEn.map(f => `<div class="card"><h3>${f[0]} ${f[1]}</h3><p>${f[2]}</p></div>`).join('')}</div></div></section>
+<section class="sec alt"><div class="wrap narrow"><h2>A teacher’s day</h2><p>The teacher opens the app on their phone, picks the halaqa, takes attendance in a few taps, then records each student’s memorization and review. The system knows where to continue tomorrow. At the end of the week they print the sheet on one page.</p>
+<h2>A school with several halaqat</h2><p>The manager creates halaqat with independent settings (days, times and grades), assigns teachers and students, and follows statistics and reports.</p>
+<h2>A parent following their child</h2><p>Parents see their child’s attendance, recitation and progress in the Mushaf, without contacting the teacher.</p></div></section>` + ctaEn + footEn;
+fs.mkdirSync(path.join(root, 'en'), { recursive: true });
+for (const [f, h] of Object.entries(pagesEn)) fs.writeFileSync(path.join(root, 'en', f), h);
+// رابط التبديل في الصفحات العربية
+for (const f of ['index.html', 'pricing.html', 'product.html']) pages[f] = pages[f].replace('<a class="btn sm" href="/app/">دخول التطبيق</a>', EN_LINK(f) + '<a class="btn sm" href="/app/">دخول التطبيق</a>');
 for (const [f, h] of Object.entries(pages)) fs.writeFileSync(path.join(root, f), h);
 console.log('built', Object.keys(pages).join(' '));
