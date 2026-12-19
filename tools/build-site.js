@@ -1,6 +1,6 @@
 /* يولّد صفحات الموقع التسويقي (الجذر): node tools/build-site.js */
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
-const V = 1, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
+const V = 2, NAME = 'صاحب القرآن', URL = 'https://tahfidh.ipickhost.com';
 const nav = [['/', 'الرئيسية'], ['/product.html', 'المنتج'], ['/pricing.html', 'الأسعار'], ['/#waqf', 'اكفل حلقة']];
 const head = (title, desc, file) => `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,10 +43,10 @@ const pages = {};
 pages['index.html'] = head(`${NAME} — أدر حلقتك بسهولة`, 'منصة عربية لإدارة حلقات تحفيظ القرآن: تسميع وحضور وتقارير وشهادات. ابدأ مجاناً.', 'index.html') + `
 <section class="hero"><div class="wrap hero-in"><div><h1>أدر حلقتك بسهولة… وخلّ همّك في التسميع</h1><p>تسميع يومي وتتبع لموضع كل طالب في المصحف، وتحضير سريع، وتقارير جاهزة للطباعة، من جوالك ودون دفاتر ورقية.</p>
 <div class="acts"><a class="btn" href="/app/">ابدأ مجاناً</a><a class="btn ghost" href="/product.html">شاهد العرض</a></div></div>
-<div class="shot ph" role="img" aria-label="مكان لقطة شاشة التطبيق"><span>لقطة شاشة التطبيق</span></div></div></section>
+<img class="shot hero-shot" src="shots/recite.jpg" width="410" height="842" alt="شاشة تسجيل التسميع في تطبيق صاحب القرآن"></div></section>
 <section class="sec"><div class="wrap"><h2>المشكلة التي نحلّها</h2><div class="grid4"><div class="card"><h3>📒 دفاتر ورقية</h3><p>تتبعثر وتضيع مع الوقت.</p></div><div class="card"><h3>📍 ضياع موضع الطالب</h3><p>أين وقف؟ وماذا راجع؟</p></div><div class="card"><h3>✍ تقارير بخط اليد</h3><p>ساعات كل أسبوع.</p></div><div class="card"><h3>👪 ولي أمر لا يعرف المستوى</h3><p>دون متابعة واضحة لابنه.</p></div></div></div></section>
 <section class="sec alt"><div class="wrap"><h2>المزايا</h2><div class="grid4">${feat.map(f => `<div class="card"><h3>${f[0]} ${f[1]}</h3><p>${f[2]}</p></div>`).join('')}</div></div></section>
-<section class="sec"><div class="wrap"><h2>لقطات من التطبيق</h2><div class="grid3"><div class="shot ph"><span>لقطة: التسميع</span></div><div class="shot ph"><span>لقطة: التحضير</span></div><div class="shot ph"><span>لقطة: كشف A4</span></div></div></div></section>
+<section class="sec"><div class="wrap"><h2>لقطات من التطبيق</h2><div class="grid3"><figure><img class="shot" src="shots/recite.jpg" width="410" height="842" loading="lazy" alt="تسجيل التسميع"><figcaption>تسجيل التسميع في ثوانٍ</figcaption></figure><figure><img class="shot" src="shots/attendance.jpg" width="410" height="842" loading="lazy" alt="التحضير"><figcaption>تحضير الطلاب بلمسة</figcaption></figure><figure><img class="shot" src="shots/report.jpg" width="410" height="842" loading="lazy" alt="الكشف الشهري"><figcaption>كشف شهري جاهز للطباعة</figcaption></figure></div></div></section>
 <section class="sec alt"><div class="wrap"><h2>ابدأ في 3 خطوات</h2><ol class="steps"><li><b>سجّل</b> حسابك مجاناً.</li><li><b>أضف</b> حلقتك وطلابك.</li><li><b>ابدأ</b> التسميع والتحضير.</li></ol></div></section>
 <section class="sec"><div class="wrap"><h2>الأسعار</h2>${price()}<p class="c"><a href="/pricing.html">تفاصيل الباقات والمقارنة ←</a></p></div></section>
 <section class="sec alt" id="waqf"><div class="wrap narrow"><h2>لماذا مجاني في البداية؟</h2><p>«صاحب القرآن» منصة لخدمة القرآن وأهله، وأساس الخدمة مجاني دائماً: التسميع والحضور. وتتيح الاشتراكات تغطية تكاليف الخوادم والتطوير لتستمر المنصة.</p>
@@ -60,7 +60,7 @@ pages['pricing.html'] = head(`الأسعار — ${NAME}`, 'باقات مجان�
 <section class="sec"><div class="wrap narrow"><h2>اكفل حلقة</h2><p>تبرّع باشتراك حلقة أو مدرسة صغيرة، ويُعرض في الموقع عدد الحلقات المكفولة بشفافية. تواصل معنا من داخل التطبيق.</p></div></section>
 <section class="sec alt"><div class="wrap narrow"><h2>أسئلة شائعة</h2>${faq(FAQ)}</div></section>` + cta + script + foot;
 pages['product.html'] = head(`المنتج — ${NAME}`, 'جولة في «صاحب القرآن»: سيناريو يوم معلم، ومدرسة بعدة حلقات، وولي أمر يتابع ابنه.', 'product.html') + `
-<section class="sec"><div class="wrap"><h1>جولة في المنصة</h1><div class="grid4">${feat.map(f => `<div class="card"><h3>${f[0]} ${f[1]}</h3><p>${f[2]}</p><div class="shot ph s"><span>لقطة</span></div></div>`).join('')}</div></div></section>
+<section class="sec"><div class="wrap"><h1>جولة في المنصة</h1><div class="grid4">${feat.map(f => `<div class="card"><h3>${f[0]} ${f[1]}</h3><p>${f[2]}</p></div>`).join('')}</div></div></section>
 <section class="sec alt"><div class="wrap narrow"><h2>يوم معلم</h2><p>يفتح المعلم التطبيق من جواله، فيختار الحلقة، ويحضّر الطلاب بنقرات، ثم يسمّع كل طالب ويسجّل الحفظ والمراجعة، ويعرف النظام أين يكمل غداً. وفي آخر الأسبوع يطبع الكشف بصفحة واحدة.</p>
 <h2>مدرسة بعدة حلقات</h2><p>يُنشئ المدير حلقات بإعدادات مستقلة (أيام وأوقات وتقديرات)، وينسب إليها المعلمين والطلاب، ويتابع الإحصاءات والتقارير.</p>
 <h2>ولي أمر يتابع ابنه</h2><p>يرى ولي الأمر حضور ابنه وتسميعه وتقدمه في المصحف، دون اتصال بالمعلم.</p></div></section>` + cta + foot;
