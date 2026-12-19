@@ -20,7 +20,7 @@ function ccDigits(v) { const m = String(v || '').match(/\+\s*(\d{1,4})/); return
 function ccEnhance() {
   const sel = 'input[name=phone],input[name=sphone],input[name=np_phone],input[data-ph]';
   document.querySelectorAll(sel).forEach(n => {
-    if (n.dataset.cc) return; n.dataset.cc = '1'; ccDatalist();
+    if (n.dataset.cc) return; n.dataset.cc = '1'; n.dataset.orig = n.value; ccDatalist();
     // فصل الرمز من رقم محفوظ بصيغة دولية +XXXXXXXX
     let cc = '', num = n.value, pre = '';
     const m = String(n.value).match(/^\+(\d+)$/);
@@ -28,15 +28,24 @@ function ccEnhance() {
     const wrap = document.createElement('div'); wrap.className = 'phf';
     const c = document.createElement('input'); c.className = 'phf-cc'; c.setAttribute('list', 'cclist'); c.placeholder = 'الدولة أو الرمز'; c.autocomplete = 'off'; c.dir = 'rtl'; c.value = pre; c.setAttribute('aria-label', 'رمز الدولة');
     n.parentNode.insertBefore(wrap, n); wrap.appendChild(c); wrap.appendChild(n); n.value = num; n.placeholder = 'رقم الجوال'; n.dir = 'ltr';
-    // عند الاختيار من القائمة أو الكتابة: يبقى النص كما هو، ويُستخرج الرمز عند الإرسال
+    const upd = () => { const k = ccBy(c.value); n.placeholder = k ? ccFmt(k.iso)[2] + ' (بدون 0 في البداية)' : 'رقم الجوال'; n.value = n.value.replace(/^0+/, ''); };
+    c.addEventListener('input', upd); c.addEventListener('change', upd); n.addEventListener('blur', () => { if (c.value) n.value = n.value.replace(/^0+/, ''); }); upd();
   });
 }
+/* صيغة الرقم الوطني (بلا صفر البداية) لكل دولة: [أقل طول، أكبر طول، مثال] */
+const CC_FMT = { SA: [9, 9, '5xxxxxxxx'], AE: [9, 9, '5xxxxxxxx'], KW: [8, 8, '5xxxxxxx'], QA: [8, 8, '3xxxxxxx'], BH: [8, 8, '3xxxxxxx'], OM: [8, 8, '9xxxxxxx'], EG: [10, 10, '10xxxxxxxx'], JO: [9, 9, '7xxxxxxxx'], PS: [9, 9, '5xxxxxxxx'], LB: [7, 8, '3xxxxxx'], SY: [9, 9, '9xxxxxxxx'], IQ: [10, 10, '7xxxxxxxxx'], YE: [9, 9, '7xxxxxxxx'], SD: [9, 9, '9xxxxxxxx'], LY: [9, 9, '9xxxxxxxx'], TN: [8, 8, '2xxxxxxx'], DZ: [9, 9, '5xxxxxxxx'], MA: [9, 9, '6xxxxxxxx'], MR: [8, 8, '2xxxxxxx'], TR: [10, 10, '5xxxxxxxxx'], PK: [10, 10, '3xxxxxxxxx'], IN: [10, 10, '9xxxxxxxxx'], BD: [10, 10, '1xxxxxxxxx'], ID: [9, 12, '8xxxxxxxxx'], MY: [9, 10, '1xxxxxxxx'], US: [10, 10, '2xxxxxxxxx'], CA: [10, 10, '2xxxxxxxxx'], GB: [10, 10, '7xxxxxxxxx'], DE: [10, 11, '15xxxxxxxxx'], FR: [9, 9, '6xxxxxxxx'], ES: [9, 9, '6xxxxxxxx'], NG: [10, 10, '8xxxxxxxxx'], SO: [8, 9, '6xxxxxxx'], ET: [9, 9, '9xxxxxxxx'] };
+const ccFmt = iso => CC_FMT[iso] || [6, 14, 'xxxxxxxx'];
+const ccBy = v => { const d = ccDigits(v); const L = CC_LIST.filter(c => c.code === d); const lab = String(v).replace(/\s*\+.*/, '').trim(); return L.find(c => c.name === lab) || L[0] || null; };
 /* قبل إرسال النموذج: يُدمج الرمز المختار في الرقم بصيغة دولية +الرمز الرقم */
 document.addEventListener('submit', e => {
   e.target.querySelectorAll('.phf').forEach(w => {
     const c = w.querySelector('.phf-cc'), n = w.querySelector('input[name]'); if (!c || !n) return;
-    const code = ccDigits(c.value), v = n.value.trim(); if (!code || !v || v.startsWith('+')) return;
-    n.value = '+' + code + v.replace(/\D/g, '').replace(/^0+/, '');
+    const code = ccDigits(c.value), v = n.value.trim(); if (!v || v.startsWith('+') || (n.dataset.orig && v === n.dataset.orig && !code)) return;   // رقم قديم محفوظ لم يتغير
+    const stop = m => { e.preventDefault(); e.stopImmediatePropagation(); if (typeof toast === 'function') toast(m); (code ? n : c).focus(); };
+    if (!code) return stop('اختر رمز الدولة من القائمة ثم اكتب الرقم');
+    const k = ccBy(c.value), f = k ? ccFmt(k.iso) : [6, 14, ''], num = v.replace(/\D/g, '').replace(/^0+/, '');
+    if (num.length < f[0] || num.length > f[1]) return stop('رقم الجوال غير صحيح لهذه الدولة' + (f[2] ? ' — الصيغة: ' + f[2] : ''));
+    n.value = '+' + code + num;
   });
 }, true);
 new MutationObserver(() => ccEnhance()).observe(document.documentElement, { childList: true, subtree: true });
