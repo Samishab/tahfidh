@@ -55,13 +55,14 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const weekStart = d => addDays(d, -((d.getDay() - WS + 7) % 7));
-const L = 'ar-u-nu-latn';
+const EN_UI = (() => { try { return localStorage.getItem('tahfidh_lang') === 'en'; } catch { return false; } })();
+const L = EN_UI ? 'en-US' : 'ar-u-nu-latn';
 const fmtDay = d => d.toLocaleDateString(L, { weekday: 'long' });
 const fmtG = d => d.toLocaleDateString(L, { day: 'numeric', month: 'long', year: 'numeric' });
 const dmy = d => `<bdi dir="rtl">${pad(d.getDate())}‏/‏${pad(d.getMonth() + 1)}‏/‏${d.getFullYear()}</bdi>`;
 const fmtDMY = d => `${fmtDay(d)} <b>|</b> ${dmy(d)}`;
 const fmtS = d => d.toLocaleDateString(L, { day: 'numeric', month: 'short' });
-const fmtH = d => d.toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtH = d => d.toLocaleDateString(EN_UI ? 'en-US-u-ca-islamic-umalqura' : 'ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
 const fmtT = s => new Date(s).toLocaleString(L, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const today = () => ymd(new Date());
 
@@ -438,6 +439,7 @@ function shell(body) {
     ${waqfTop()}
     <div class="hdr-row">${logoImg()}<div class="grow"><h1>${esc(brand().name)}</h1><small>${esc(db.me.name)} • ${roleLabel(db.me)}</small></div>
       <button class="hbtn" data-act="nav" data-id="search" title="بحث">🔍</button>
+      <button class="hbtn" data-act="lang" title="Language" aria-label="Language" style="font-size:13px;font-weight:700">${EN_UI ? 'ع' : 'EN'}</button>
       <button class="hbtn xbtn" data-act="logout" title="تسجيل الخروج" aria-label="تسجيل الخروج">${ICON_EXIT}<span>خروج</span></button>
       <div class="hdate" style="text-align:end;font-size:12.5px;line-height:1.4"><b>${fmtDay(d)}</b><br><span>${fmtG(d)}</span><br><span>${fmtH(d)}</span></div></div>
     <div class="pagetitle">${t}${sub ? `<small>${sub}</small>` : ''}</div>

@@ -55,40 +55,80 @@ const EN = {
   'اختر رمز الدولة من القائمة ثم اكتب الرقم': 'Choose the country code from the list, then enter the number', 'رقم الجوال غير صحيح لهذه الدولة': 'The phone number is not valid for this country',
   'تم النسخ ✔': 'Copied ✔', 'المس أي مكان للإغلاق': 'Tap anywhere to close',
 };
-const TR_RE = /^([^\u0600-\u06FF]*)(.*[\u0600-\u06FF].*)$/s;
+/* ---- محرك الترجمة ---- */
+Object.assign(EN, typeof EN_MAP !== 'undefined' ? EN_MAP : {});
+const SUR = typeof EN_SURAH !== 'undefined' ? EN_SURAH : {};
+const REC = typeof EN_REC !== 'undefined' ? EN_REC : {};
+const ESC = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const NOAR = '(?<![\\u0600-\\u06FF])', NOAR2 = '(?![\\u0600-\\u06FF])';
+const PAT = Object.keys(EN).filter(k => k.includes('{}')).sort((a, b) => b.replace(/\{\}/g, '').length - a.replace(/\{\}/g, '').length).map(k => ({
+  re: new RegExp('^' + k.split('{}').map(ESC).join('(.*?)') + '$', 's'), en: EN[k], sep: / [•—] /.test(k)
+}));
+const SURRE = Object.keys(SUR).length ? new RegExp(NOAR + '(سورة )?(' + Object.keys(SUR).sort((a, b) => b.length - a.length).map(ESC).join('|') + ')(?= آية| \\d| \\(|$)' + NOAR2, 'g') : null;
+let LANG = 'ar'; try { LANG = localStorage.getItem('tahfidh_lang') === 'en' ? 'en' : 'ar'; } catch { }
+const ARB = /[\u0600-\u06FF]/;
+const TOKRE = new RegExp(NOAR + '(' + ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت','القرآن'].join('|') + ')' + NOAR2, 'g');
+function trCore(t) {
+  if (EN[t]) return EN[t];
+  const multi = / [•—] /.test(t);
+  for (const p of PAT) { if (multi && !p.sep) continue; const m = t.match(p.re); if (m) { let n = 0; return p.en.replace(/\{\}/g, () => trCore2(m[++n])); } }
+  return null;
+}
+function trCore2(x) { x = (x || '').trim(); const r = trCore(x); return r != null ? r : trSeg(x); }
+function surTr(x) { return SURRE ? x.replace(SURRE, (_, p, n) => (p ? 'Surah ' : '') + SUR[n]) : x; }
+function recTr(x) { return x.split(' وَ ').map(p => REC[p.trim()] || p).join(' & '); }
+const SEG = [
+  [/^(.*?)وصل: (.+) آية (\d+)$/s, m => m[1] + 'Reached: ' + surTr(m[2]) + ' ayah ' + m[3]],
+  [/^حلقة (.+)$/s, m => 'Halaqa ' + m[1]], [/^الأستاذ (.+)$/s, m => 'Ustadh ' + m[1]], [/^المعلم: (.+)$/s, m => 'Teacher: ' + m[1]],
+  [/^((?:📚 )?)قراءة (.+?) \((.+)\)$/s, m => m[1] + "Qira'a " + (REC[m[2]] || m[2]) + ' (' + recTr(m[3]) + ')'],
+  [/^((?:📚 )?)قراءة (.+)$/s, m => m[1] + "Qira'a " + (REC[m[2]] || m[2])],
+  [/^(.*?)سورة (.+)$/s, m => m[1] + 'Surah ' + (SUR[m[2]] || m[2])],
+];
+function trSeg(p) {
+  const t = p.trim(); if (!t || !ARB.test(t)) return p;
+  let r = trCore(t); if (r == null) for (const [re, f] of SEG) { const m = t.match(re); if (m) { r = f(m); break; } }
+  if (r == null) { const x = surTr(t).replace(TOKRE, k => EN[k]); if (x !== t) r = x; }
+  return r == null ? p : p.replace(t, () => r);
+}
 function trEn(s) {
   if (LANG !== 'en' || !s) return s;
-  s = String(s).replace('(بدون 0 في البداية)', '(no leading 0)');
-  const t = String(s).trim(); if (EN[t]) return String(s).replace(t, EN[t]);
-  const m = t.match(TR_RE); if (m && EN[m[2].trim()]) return String(s).replace(t, m[1] + EN[m[2].trim()]);
-  const p = t.replace(/\s*[—-]\s*صالح.*$/, ''); return EN[p] ? String(s).replace(t, EN[p]) : s;
+  s = String(s); if (!ARB.test(s)) return s;
+  const t = s.trim(); const r = trCore(t);
+  if (r != null) return s.replace(t, () => r);
+  const m = t.match(/^([^\u0600-\u06FF]*)(.*[\u0600-\u06FF].*?)([^\u0600-\u06FF]*)$/s);
+  if (m) { const c = trCore(m[2].trim()); if (c != null) return s.replace(t, () => m[1] + c + m[3]); }
+  const out = t.split(/( • | — )/).map(trSeg).join('');
+  return out === t ? s : s.replace(t, () => out);
 }
-let LANG = 'ar'; try { LANG = localStorage.getItem('tahfidh_lang') === 'en' ? 'en' : 'ar'; } catch { }
 function i18nApply(root) {
   if (LANG !== 'en' || !root) return;
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => ARB.test(n.nodeValue) ? 1 : 3 });
   const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
-  nodes.forEach(n => { const v = trEn(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; });
+  nodes.forEach(n => {
+    const tx = n.nodeValue.trim(), par = n.parentNode && n.parentNode.nodeName;
+    const v = (par === 'OPTION' && SUR[tx]) ? n.nodeValue.replace(tx, () => SUR[tx]) : (REC[tx] ? n.nodeValue.replace(tx, () => REC[tx]) : trEn(n.nodeValue));
+    if (v !== n.nodeValue) n.nodeValue = v;
+  });
   (root.querySelectorAll ? root.querySelectorAll('[placeholder],[title],[aria-label]') : []).forEach(e => ['placeholder', 'title', 'aria-label'].forEach(a => { if (e.hasAttribute(a)) { const v = trEn(e.getAttribute(a)); if (v !== e.getAttribute(a)) e.setAttribute(a, v); } }));
 }
 function i18nSync() {
-  const authScreen = typeof db !== 'undefined' && !db.me;
-  const en = LANG === 'en' && authScreen, h = document.documentElement;
+  const en = LANG === 'en', h = document.documentElement;
   const d = en ? 'ltr' : 'rtl', l = en ? 'en' : 'ar';
   if (h.dir !== d) h.dir = d; if (h.lang !== l) h.lang = l;
+  const authScreen = typeof db !== 'undefined' && !db.me;
   const a = document.querySelector('#app .auth');
   if (a && authScreen && !a.querySelector('.langtog')) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'langtog'; b.dataset.act = 'lang'; b.textContent = LANG === 'en' ? 'العربية' : 'English'; b.setAttribute('aria-label', 'Language'); a.insertBefore(b, a.firstChild);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'langtog'; b.dataset.act = 'lang'; b.textContent = en ? 'العربية' : 'English'; b.setAttribute('aria-label', 'Language'); a.insertBefore(b, a.firstChild);
   }
 }
-let _i18nBusy = false;
+let _i18nT = 0;
 new MutationObserver(() => {
-  if (_i18nBusy) return; _i18nBusy = true;
-  try { i18nSync(); if (typeof db !== 'undefined' && !db.me) i18nApply(document.getElementById('app')); } finally { _i18nBusy = false; }
+  cancelAnimationFrame(_i18nT);
+  _i18nT = requestAnimationFrame(() => { i18nSync(); i18nApply(document.body); });
 }).observe(document.documentElement, { childList: true, subtree: true });
-/* رسائل التنبيه تُترجم أيضاً */
+['confirm', 'prompt', 'alert'].forEach(f => { const o = window[f].bind(window); window[f] = (m, ...r) => o(String(m).split('\n').map(trEn).join('\n'), ...r); });
 document.addEventListener('DOMContentLoaded', () => {
-  const _toast = window.toast; if (typeof _toast === 'function') window.toast = msg => _toast(typeof db !== 'undefined' && !db.me ? trEn(msg) : msg);
-  acts.lang = () => { LANG = LANG === 'en' ? 'ar' : 'en'; try { localStorage.setItem('tahfidh_lang', LANG); } catch { } document.getElementById('cclist')?.remove(); render(); i18nSync(); };
-  i18nSync();
+  const _toast = window.toast; if (typeof _toast === 'function') window.toast = msg => _toast(trEn(msg));
+  acts.lang = () => { LANG = LANG === 'en' ? 'ar' : 'en'; try { localStorage.setItem('tahfidh_lang', LANG); } catch { } location.reload(); };
+  i18nSync(); i18nApply(document.body);
 });
