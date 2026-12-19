@@ -689,18 +689,62 @@ try {
             [$plan, $per] = $map; $int = $per === 'year' ? '1 YEAR' : '1 MONTH';
             $old = $ref !== '' ? q("SELECT * FROM subscriptions WHERE source='hotmart' AND ext_ref=?", [$ref])->fetch() : null;
             if ($old) { q("UPDATE subscriptions SET plan=?, period=?, status='active', grace_until=NULL, ends_at=DATE_ADD(GREATEST(COALESCE(ends_at,CURDATE()),CURDATE()), INTERVAL $int) WHERE id=?", [$plan, $per, $old['id']]); $res = 'renewed'; }
-            elseif ($sch) { q("INSERT INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,buyer_email) VALUES (?,?,?,'active',CURDATE(),DATE_ADD(CURDATE(), INTERVAL $int),'hotmart',?,?)", [$sch, $plan, $per, $ref ?: $evid, $email]); $res = 'activated'; }
+            elseif ($sch) { q("INSERT INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,buyer_email) VALUES (?,?,?,'active',CURDATE(),DATE_ADD(CURDATE(), INTERVAL $int),'hotmart',?,?)", [$sch, $plan, $per, $ref ?: $evid, $email]); $res = 'activated' . affCommission($sch, $plan, $per, $tx !== '' ? $tx : $evid, $email); }
             else $res = 'no-account:' . $email;
         } elseif ($ev === 'PURCHASE_DELAYED') {
             q("UPDATE subscriptions SET status='grace', grace_until=DATE_ADD(CURDATE(), INTERVAL " . (int)planCfg()['grace_days_failed_payment'] . " DAY) WHERE source='hotmart' AND ext_ref=? AND status='active'", [$ref]); $res = 'grace';
         } elseif (in_array($ev, ['PURCHASE_REFUNDED', 'PURCHASE_CHARGEBACK'], true)) {
-            q("UPDATE subscriptions SET status='refunded', ends_at=CURDATE() WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'refunded';
+            q("UPDATE subscriptions SET status='refunded', ends_at=CURDATE() WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'refunded'; if ($tx !== '') q("UPDATE commissions SET status='void', note='استرداد' WHERE tx_ref=? AND status<>'paid'", [$tx]);
         } elseif ($ev === 'SUBSCRIPTION_CANCELLATION') {
             q("UPDATE subscriptions SET note='ألغى المشترك التجديد — يستمر حتى نهاية المدة' WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'canceled';
         }
         q('UPDATE payment_events SET result=? WHERE provider=? AND event_id=?', [mb_substr($res, 0, 200), 'hotmart', mb_substr($evid, 0, 120)]);
         audit('hotmart_' . strtolower($ev), $res, 'school:' . $sch);
         out(['ok' => true]);
+    }
+    case 'aff_list': {
+        need('admin'); ensureBilling(); q("UPDATE commissions SET status='payable' WHERE status='pending' AND payable_at<=CURDATE()");
+        $af = q("SELECT a.*, (SELECT COUNT(*) FROM school_aff s WHERE s.affiliate_id=a.id) schools, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='pending'),0) pending, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='payable'),0) payable, COALESCE((SELECT SUM(amount_usd) FROM commissions c WHERE c.affiliate_id=a.id AND c.status='paid'),0) paid FROM affiliates a ORDER BY a.id DESC")->fetchAll();
+        $cm = q("SELECT c.*, a.name aff_name, s.name school_name FROM commissions c JOIN affiliates a ON a.id=c.affiliate_id LEFT JOIN schools s ON s.id=c.school_id ORDER BY c.id DESC LIMIT 200")->fetchAll();
+        $sc = q("SELECT s.id,s.name FROM schools s ORDER BY s.name")->fetchAll(); $lk = q('SELECT school_id,affiliate_id FROM school_aff')->fetchAll();
+        out(['affiliates' => $af, 'commissions' => $cm, 'schools' => $sc, 'links' => $lk, 'cfg' => affCfg()]);
+    }
+    case 'aff_save': {
+        need('admin'); ensureBilling(); $b = body(); $id = (int)($b['id'] ?? 0);
+        $name = str('name', 120); $contact = str('contact', 190); $note = str('note', 300); $act = !isset($b['active']) || $b['active'] ? 1 : 0;
+        $rate = ($b['rate'] ?? '') === '' || $b['rate'] === null ? null : max(0, min(100, (float)$b['rate']));
+        if ($name === '') fail('اسم المسوّق مطلوب');
+        if ($id) q('UPDATE affiliates SET name=?, contact=?, rate=?, active=?, note=? WHERE id=?', [$name, $contact, $rate, $act, $note, $id]);
+        else { do { $code = strtoupper(substr(str_shuffle('ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), 0, 6)); } while (q('SELECT 1 FROM affiliates WHERE code=?', [$code])->fetchColumn());
+            q('INSERT INTO affiliates (name,contact,code,rate,active,note) VALUES (?,?,?,?,?,?)', [$name, $contact, $code, $rate, $act, $note]); $id = (int)db()->lastInsertId(); }
+        audit('aff_save', $name, 'aff:' . $id); out(['ok' => true, 'id' => $id]);
+    }
+    case 'aff_cfg_save': {
+        need('admin'); $b = body();
+        setSetting('aff_rate', (string)max(0, min(100, (float)($b['rate'] ?? 25)))); setSetting('aff_cap_usd', (string)max(0, (float)($b['cap'] ?? 27))); setSetting('aff_hold_days', (string)max(0, min(365, (int)($b['hold'] ?? 30))));
+        audit('aff_cfg_save', ''); out(['ok' => true]);
+    }
+    case 'aff_link': {   // ربط حلقة بمسوّق (مدير النظام)، بلا مسوّق = فك الربط
+        need('admin'); ensureBilling(); $b = body(); $sch = (int)($b['school_id'] ?? 0); $aid = (int)($b['affiliate_id'] ?? 0);
+        if (!$sch || !q('SELECT 1 FROM schools WHERE id=?', [$sch])->fetchColumn()) fail('اختر الحلقة');
+        if ($aid) { if (!q('SELECT 1 FROM affiliates WHERE id=?', [$aid])->fetchColumn()) fail('مسوّق غير صحيح'); q("INSERT INTO school_aff (school_id,affiliate_id,set_by) VALUES (?,?, 'admin') ON DUPLICATE KEY UPDATE affiliate_id=VALUES(affiliate_id), set_by='admin'", [$sch, $aid]); }
+        else q('DELETE FROM school_aff WHERE school_id=?', [$sch]);
+        audit('aff_link', 'school:' . $sch . ' aff:' . $aid); out(['ok' => true]);
+    }
+    case 'aff_pay': {    // تغيير حالة عمولة: paid | void | payable
+        need('admin'); ensureBilling(); $b = body(); $id = (int)($b['id'] ?? 0); $to = (string)($b['status'] ?? '');
+        if (!in_array($to, ['paid', 'void', 'payable'], true)) fail('حالة غير صحيحة');
+        $c = q('SELECT * FROM commissions WHERE id=?', [$id])->fetch(); if (!$c) fail('غير موجودة', 404);
+        if ($to === 'paid' && $c['status'] === 'pending' && $c['payable_at'] > date('Y-m-d')) fail('لم تنتهِ مهلة الاستحقاق بعد (' . $c['payable_at'] . ')');
+        q('UPDATE commissions SET status=?, paid_at=' . ($to === 'paid' ? 'NOW()' : 'NULL') . ', note=? WHERE id=?', [$to, str('note', 300), $id]);
+        audit('aff_pay', $to, 'comm:' . $id); out(['ok' => true]);
+    }
+    case 'ref_apply': {  // مدير الحلقة يدخل كود المسوّق في «اشتراكي»
+        $u = need('school_admin'); ensureBilling(); $sch = (int)$u['school_id']; $code = strtoupper(str('code', 20));
+        if (q('SELECT 1 FROM school_aff WHERE school_id=?', [$sch])->fetchColumn()) fail('ربطتَ كود إحالة من قبل');
+        if (q('SELECT 1 FROM commissions WHERE school_id=?', [$sch])->fetchColumn()) fail('لا يمكن إضافة كود بعد الشراء');
+        $a = q('SELECT id FROM affiliates WHERE code=? AND active=1', [$code])->fetch(); if (!$a) fail('الكود غير صحيح');
+        q("INSERT INTO school_aff (school_id,affiliate_id,set_by) VALUES (?,?, 'school')", [$sch, $a['id']]); out(['ok' => true]);
     }
     case 'sub_status': {   // صفحة «اشتراكي»: الباقة والاستخدام والحدود
         $u = need('admin', 'school_admin');

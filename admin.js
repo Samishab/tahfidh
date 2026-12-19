@@ -2,10 +2,10 @@
 
 /* ---------- تحميل بيانات الأقسام ---------- */
 async function loadAdminTab() {
-  const k = st.mt, need = { overview: ['overview'], inbox: ['inbox'], auth: ['settings', 'mail'], platform: ['settings'], audit: ['audit', 'mail', 'trash'] }[k];
+  const k = st.mt, need = { overview: ['overview'], inbox: ['inbox'], auth: ['settings', 'mail'], platform: ['settings'], audit: ['audit', 'mail', 'trash'], aff: ['aff'] }[k];
   if (!need) return;
   st.adm.busy = st.adm.busy || {};
-  const fetchers = { overview: () => api('admin_overview'), settings: () => api('settings_get'), mail: () => api('mail_get'), audit: () => api('audit_list'), trash: () => api('trash_list'), inbox: () => api('feedback_list') };
+  const fetchers = { overview: () => api('admin_overview'), settings: () => api('settings_get'), mail: () => api('mail_get'), audit: () => api('audit_list'), trash: () => api('trash_list'), inbox: () => api('feedback_list'), aff: () => api('aff_list') };
   for (const n of need) {
     if (st.adm[n] || st.adm.busy[n]) continue;
     st.adm.busy[n] = true;
@@ -24,6 +24,7 @@ function adminSection(k) {
   if (k === 'platform') return secPlatform();
   if (k === 'audit') return secAudit();
   if (k === 'inbox') return secInbox();
+  if (k === 'aff') return secAff();
   return '';
 }
 
@@ -164,7 +165,7 @@ function secAudit() {
 }
 
 /* ---------- أوامر ولوحات الحفظ ---------- */
-const settingsRefresh = () => { st.adm.inbox = null; st.adm.settings = null; st.adm.mail = null; st.adm.overview = null; st.adm.audit = null; };
+const settingsRefresh = () => { st.adm.inbox = null; st.adm.settings = null; st.adm.mail = null; st.adm.overview = null; st.adm.audit = null; st.adm.aff = null; };
 Object.assign(acts, {
   'fb-read': async (id, el) => { await api('feedback_update', { id: +id, action: el.dataset.st }); st.adm.inbox = null; render(); },
   'fb-del': async id => { if (!confirmDel('حذف هذه الرسالة؟')) return; await api('feedback_update', { id: +id, action: 'delete' }); st.adm.inbox = null; render(); },
@@ -203,6 +204,12 @@ document.addEventListener('submit', async e => {
         from_email: f.elements.from_email.value, from_name: f.elements.from_name.value, site_url: f.elements.site_url.value });
     } else if (f.id === 'adm_wa' || f.id === 'adm_sms') {
       await api('settings_save', { group: f.id.slice(4), values: { on: ck('on'), url: f.elements.url.value, method: f.elements.method.value, body: f.elements.body.value, headers: f.elements.headers.value, clear_headers: ck('clear_headers') } });
+    } else if (f.id === 'adm_affcfg') {
+      await api('aff_cfg_save', { rate: +f.elements.rate.value, cap: +f.elements.cap.value, hold: +f.elements.hold.value }); st.adm.aff = null;
+    } else if (f.id === 'adm_aff') {
+      await api('aff_save', { id: +f.elements.id.value || 0, name: f.elements.name.value, contact: f.elements.contact.value, rate: f.elements.rate.value, note: f.elements.note.value, active: ck('active') }); st.affEdit = null; st.adm.aff = null;
+    } else if (f.id === 'adm_afflink') {
+      await api('aff_link', { school_id: +f.elements.school_id.value, affiliate_id: +f.elements.affiliate_id.value || 0 }); st.adm.aff = null;
     } else if (f.id === 'adm_billing') {
       await api('settings_save', { group: 'billing', values: { hottok: f.elements.hottok.value } }); f.elements.hottok.value = ''; toast('تم حفظ الرمز ✔'); await refresh();
     } else if (f.id === 'adm_platform') {
@@ -249,3 +256,40 @@ function viewSearch() {
   return `<div class="card"><input id="sq" type="search" placeholder="🔍 ابحث بالاسم أو البريد أو الجوال..." value="${esc(st.sq || '')}" autocomplete="off" autocapitalize="off"><p class="hint" style="margin:8px 0 0">${scopeHint()}</p></div><div id="sres">${searchResults(st.sq || '')}</div>`;
 }
 document.addEventListener('input', e => { if (e.target.id === 'sq') { st.sq = e.target.value; const r = $('#sres'); if (r) r.innerHTML = searchResults(st.sq); } });
+
+/* ---------- الشركاء والعمولات ---------- */
+const COMM_AR = { pending: 'معلّقة', payable: 'مستحقة', paid: 'مدفوعة', void: 'ملغاة' };
+function secAff() {
+  const A = st.adm.aff; if (!A) return admLoading(); if (A.error) return admErr(A);
+  const m = n => '$' + AD((+n).toFixed(2)), c = A.cfg, tot = k => A.affiliates.reduce((s, a) => s + +a[k], 0);
+  return `
+  <div class="card"><h3>🤝 الشركاء والإحالة</h3>
+    <div class="kg"><div class="kp"><i>⏳</i><b>${m(tot('pending'))}</b><span>معلّقة</span></div><div class="kp"><i>💵</i><b>${m(tot('payable'))}</b><span>مستحقة للدفع</span></div><div class="kp"><i>✅</i><b>${m(tot('paid'))}</b><span>مدفوعة</span></div></div></div>
+  <div class="card"><h3>⚙️ إعدادات العمولة</h3>
+    <form id="adm_affcfg" class="gap"><div class="row"><div><label class="f">النسبة الافتراضية %</label><input type="number" name="rate" min="0" max="100" step="0.5" value="${c.rate}"></div>
+      <div><label class="f">الحد الأعلى للعمولة ($)</label><input type="number" name="cap" min="0" step="0.5" value="${c.cap}"></div>
+      <div><label class="f">مهلة الاستحقاق (أيام)</label><input type="number" name="hold" min="0" max="365" value="${c.hold}"></div></div>
+      <p class="hint" style="margin:0">العمولة على أول دفعة فقط لكل حلقة. 100 ريال ≈ 27$. تُلغى تلقائياً عند الاسترداد قبل الدفع.</p><button class="btn block">حفظ</button></form></div>
+  <div class="card"><h3>👥 المسوّقون</h3>
+    ${A.affiliates.map(a => `<div style="border:1px solid #dfe8e1;border-radius:12px;padding:10px;margin-bottom:8px;${+a.active ? '' : 'opacity:.55'}">
+      <b>${esc(a.name)}</b> <span class="hint">الكود</span> <b dir="ltr" style="letter-spacing:1px">${esc(a.code)}</b>
+      <div class="hint">${esc(a.contact || '')} • حلقات: ${AD(a.schools)} • معلّق ${m(a.pending)} • مستحق ${m(a.payable)} • مدفوع ${m(a.paid)}${a.rate !== null ? ' • نسبة خاصة ' + AD(a.rate) + '%' : ''}</div>
+      <button class="btn light sm auto" data-act="aff-edit" data-id="${a.id}">تعديل</button></div>`).join('') || '<p class="hint">لا يوجد مسوّقون بعد.</p>'}
+    <form id="adm_aff" class="gap" style="margin-top:8px"><input type="hidden" name="id" value="${st.affEdit ? st.affEdit.id : ''}">
+      <h3 style="margin:0">${st.affEdit ? 'تعديل مسوّق' : 'إضافة مسوّق'}</h3>
+      <div class="row"><div><label class="f">الاسم</label><input name="name" maxlength="120" required value="${esc(st.affEdit ? st.affEdit.name : '')}"></div><div><label class="f">التواصل (بريد/جوال)</label><input name="contact" maxlength="190" value="${esc(st.affEdit ? st.affEdit.contact : '')}"></div></div>
+      <div class="row"><div><label class="f">نسبة خاصة % <span class="hint">(فارغة = الافتراضية)</span></label><input type="number" name="rate" min="0" max="100" step="0.5" value="${st.affEdit && st.affEdit.rate !== null ? st.affEdit.rate : ''}"></div><div><label class="f">ملاحظة</label><input name="note" maxlength="300" value="${esc(st.affEdit ? st.affEdit.note : '')}"></div></div>
+      ${sw('active', 'فعّال', !st.affEdit || +st.affEdit.active)}
+      <div class="bgrid"><button class="btn">${st.affEdit ? 'حفظ التعديل' : 'إضافة وتوليد كود'}</button>${st.affEdit ? '<button type="button" class="btn light" data-act="aff-edit" data-id="">إلغاء</button>' : ''}</div></form></div>
+  <div class="card"><h3>🔗 ربط حلقة بمسوّق</h3>
+    <form id="adm_afflink" class="gap"><div class="row"><div><label class="f">الحلقة</label><select name="school_id" required><option value="">اختر…</option>${A.schools.map(s => `<option value="${s.id}">${esc(s.name)}${A.links.find(l => +l.school_id === +s.id) ? ' ✔' : ''}</option>`).join('')}</select></div>
+      <div><label class="f">المسوّق</label><select name="affiliate_id"><option value="">— بلا مسوّق (فك الربط) —</option>${A.affiliates.map(a => `<option value="${a.id}">${esc(a.name)} (${esc(a.code)})</option>`).join('')}</select></div></div><button class="btn block">حفظ الربط</button></form></div>
+  <div class="card"><h3>💵 العمولات</h3>
+    ${A.commissions.length ? A.commissions.map(c => `<div style="border-bottom:1px solid #eee;padding:8px 0"><b>${m(c.amount_usd)}</b> — ${esc(c.aff_name)} ← ${esc(c.school_name || '')}
+      <div class="hint">${COMM_AR[c.status]} • من مبيعة ${m(c.sale_usd)} بنسبة ${AD(c.rate)}% • تُستحق ${AD(c.payable_at)}${c.note ? ' • ' + esc(c.note) : ''}</div>
+      ${c.status === 'payable' ? `<button class="btn sm auto" data-act="aff-pay" data-id="${c.id}" data-st="paid">تمّ الدفع</button> ` : ''}${c.status === 'pending' || c.status === 'payable' ? `<button class="btn light sm auto" data-act="aff-pay" data-id="${c.id}" data-st="void">إلغاء</button>` : ''}</div>`).join('') : '<p class="hint">لا توجد عمولات بعد.</p>'}</div>`;
+}
+Object.assign(acts, {
+  'aff-edit': id => { st.affEdit = id ? (st.adm.aff.affiliates.find(a => +a.id === +id) || null) : null; render(); },
+  'aff-pay': async (id, el) => { try { const to = el.dataset.st; if (!confirmDel(to === 'paid' ? 'تأكيد أنك حوّلت المبلغ للمسوّق؟' : 'إلغاء هذه العمولة؟')) return; await api('aff_pay', { id: +id, status: to }); st.adm.aff = null; render(); } catch (e) { toast(e.message); } }
+});

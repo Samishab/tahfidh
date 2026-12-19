@@ -17,7 +17,7 @@ function settingsHub() {
   if (isAdmin()) {
     groups += setGroup('📊 المتابعة', [sec('overview', '📊', 'نظرة عامة', 'أرقام المنصة'), sec('requests', '📨', 'طلبات التسجيل', 'مراجعة وموافقة', db.requests.length), sec('inbox', '💬', 'الرسائل الواردة', 'اقتراحات وتواصل')]);
     groups += setGroup('🏫 المدارس والحسابات', [sec('schools', '🏫', 'المدارس', 'إضافة وتعديل'), sec('solo', '🧑‍🏫', 'المعلمون المستقلون', 'حلقاتهم'), sec('school_admin', '👔', 'مدراء المدارس', cnt('school_admin') + ' حساب'), sec('teacher', '👨‍🏫', 'المعلمون', cnt('teacher') + ' معلم'), sec('parent', '👪', 'أولياء الأمور', cnt('parent') + ' حساب'), sec('admin', '🛡', 'مدراء النظام', '')]);
-    groups += setGroup('⚙️ المنصة', [sec('auth', '🔐', 'الدخول والرموز', 'البريد والبوابات'), sec('platform', '⚙️', 'إعدادات المنصة', 'الاسم والإعلانات'), sec('audit', '🧾', 'السجل والنسخ', 'والمحذوفات')]);
+    groups += setGroup('⚙️ المنصة', [sec('auth', '🔐', 'الدخول والرموز', 'البريد والبوابات'), sec('platform', '⚙️', 'إعدادات المنصة', 'الاسم والإعلانات'), sec('audit', '🧾', 'السجل والنسخ', 'والمحذوفات'), sec('aff', '🤝', 'الشركاء والإحالة', 'عمولات المسوّقين')]);
   } else if (r === 'school_admin') {
     groups += setGroup(db.me.solo ? '🕌 حلقتي' : '🏫 مدرستي', [
       sec('myschool', '🕌', db.me.solo ? 'بيانات الحلقة' : 'بيانات المدرسة', 'الاسم والشعار'),
@@ -60,7 +60,7 @@ function ijListSection() {
   return `<div class="card"><h3>📜 الإجازات الصادرة (${list.length})</h3>${list.length ? `<div class="tiles">${list.map(i => `<div class="tile plat" data-act="ij-open" data-id="${i.id}"><span>📜</span><div><b>${esc(i.student)}</b><small>${esc(i.title)} • ${esc(i.date)}${i.status === 'pending' ? ' • ⏳ بانتظار الاعتماد' : ''}</small></div></div>`).join('')}</div>` : empty('📜', 'لا توجد إجازات صادرة. تُصدر من صفحة الطالب الحافظ.')}</div>`;
 }
 
-const SEC_TITLES = { mysub: 'اشتراكي', riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الطلاب والحلقات', attcfg: 'إعدادات التحضير' };
+const SEC_TITLES = { aff: 'الشركاء والإحالة', mysub: 'اشتراكي', riwayat: 'رواياتي', ijlist: 'الإجازات الصادرة', profile: 'الملف الشخصي', myschool: 'بيانات الحلقة', teacher: 'المعلمون', parent: 'أولياء الأمور', requests: 'طلبات التسجيل', overview: 'نظرة عامة', inbox: 'الرسائل الواردة', schools: 'المدارس', solo: 'المعلمون المستقلون', school_admin: 'مدراء المدارس', admin: 'مدراء النظام', auth: 'الدخول والرموز', platform: 'إعدادات المنصة', audit: 'السجل والنسخ', halaqat: 'الطلاب والحلقات', attcfg: 'إعدادات التحضير' };
 const OWN_SECS = ['riwayat', 'ijlist', 'profile'];
 
 function viewSettingsHub() {
@@ -149,5 +149,7 @@ function mySubSection() {
       return `<div style="border:1px solid #dfe8e1;border-radius:12px;padding:10px;margin-top:10px"><b>${esc(p.name)}</b> — ${AD(pr)} ${d.currency || '$'} / ${SUB.per === 'year' ? 'سنة' : 'شهر'}
         <div class="hint">${AD(p.limits.halaqat)} حلقات • ${AD(p.limits.students)} طالباً${p.limits.teachers ? ' • ' + AD(p.limits.teachers) + ' معلمين' : ''}</div>
         ${cur ? '<div class="hint">باقتك الحالية ✔</div>' : url ? `<a class="btn block gold" style="margin-top:8px" href="${esc(url)}" target="_blank" rel="noopener">اشترك في «${esc(p.name)}»</a>` : '<div class="hint">الرابط غير متاح</div>'}</div>`; }).join('')}
-    <p class="hint" style="margin:10px 0 0">الدفع عبر Hotmart (بطاقة، PayPal، Apple Pay، Google Pay). استخدم نفس بريد حسابك (${esc(em) || 'بريدك'}) عند الدفع ليُفعَّل الاشتراك تلقائياً. بياناتك لا تُحذف أبداً عند انتهاء الاشتراك.</p></div>`;
+    ${d.ref_set ? '<p class="hint">✔ تم ربط كود إحالة.</p>' : `<form id="sub_ref" class="gap" style="margin-top:10px"><label class="f">لديك كود إحالة؟</label><div class="row"><input name="code" maxlength="20" dir="ltr" placeholder="XXXXXX" style="text-transform:uppercase"><button class="btn auto">تطبيق</button></div></form>`}<p class="hint" style="margin:10px 0 0">الدفع عبر Hotmart (بطاقة، PayPal، Apple Pay، Google Pay). استخدم نفس بريد حسابك (${esc(em) || 'بريدك'}) عند الدفع ليُفعَّل الاشتراك تلقائياً. بياناتك لا تُحذف أبداً عند انتهاء الاشتراك.</p></div>`;
 }
+
+document.addEventListener('submit', async e => { const f = e.target; if (f.id !== 'sub_ref') return; e.preventDefault(); try { await api('ref_apply', { code: f.elements.code.value }); toast('تم ربط الكود ✔'); SUB.d = null; render(); } catch (er) { toast(er.message); } });
