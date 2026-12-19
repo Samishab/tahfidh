@@ -30,7 +30,7 @@ const isAdmin = () => role() === 'admin';                         // مدير ا
 const isMgr = () => role() === 'admin' || role() === 'school_admin'; // مدير النظام أو مدير مدرسة
 const staff = () => role() === 'admin' || role() === 'school_admin' || role() === 'teacher';
 const roleLabel = u => u.solo ? 'معلم مستقل' : ROLE_AR[u.role];
-const platformBrand = () => { const b = (db.app && db.app.brand) || (st.site && st.site.brand) || {}; return { name: b.name || 'صاحب القرآن', tagline: b.tagline || '', logo: b.logo || '', about: b.about || '', waqf: b.waqf !== undefined ? b.waqf : 'وقفٌ لله تعالى لخدمة القرآن الكريم وأهله' }; };
+const platformBrand = () => { const b = (db.app && db.app.brand) || (st.site && st.site.brand) || {}; return { name: b.name || 'صاحب القرآن', tagline: b.tagline || '', logo: b.logo || '', about: b.about || '', waqf: b.waqf !== undefined ? b.waqf : '' }; };
 const brand = () => db.school || platformBrand();                           // مدير النظام: هوية المنصة؛ غيره: هوية مدرسته
 const brandFor = id => db.schools.find(x => x.id === +id) || brand();          // هوية مدرسة الطالب في الكشوف المطبوعة
 const teacherNames = s => (s.teachers || (s.teacher_id ? [s.teacher_id] : [])).map(id => (userById(id) || (+id === db.me.id ? db.me : null) || {}).name).filter(Boolean).join('، ');
@@ -259,8 +259,8 @@ const appUrl = () => location.origin + location.pathname.replace(/index\.html$/,
 
 /* ---------- حالة المنصة (تظهر في صفحتي الدخول والتسجيل؛ اجعلها null لإخفائها) ---------- */
 const PLATFORM_STATUS = {
-  badge: '🌿 وقفٌ لله تعالى • نسخة تجريبية',
-  note: 'المنصة وقفٌ لخدمة القرآن الكريم وأهله، وهي في مرحلة التجربة والتطوير. قد تُضاف ميزات جديدة وقد يتغير بعضها، وملاحظاتك تساعدنا على تحسينها.'
+  badge: '🌿 نسخة تجريبية',
+  note: 'المنصة لخدمة القرآن الكريم وأهله، وهي في مرحلة التجربة والتطوير. قد تُضاف ميزات جديدة وقد يتغير بعضها، وملاحظاتك تساعدنا على تحسينها.'
 };
 const beta = () => (st.site && st.site.beta) || PLATFORM_STATUS;
 const betaPill = () => beta() && beta().badge ? `<span class="beta">${esc(beta().badge)}</span>` : '';

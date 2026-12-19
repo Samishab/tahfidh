@@ -16,10 +16,10 @@ const head = (title, desc, file) => `<!doctype html>
 <header class="hd"><div class="wrap hd-in"><a class="brand" href="/"><img src="/icon.svg" alt="" width="36" height="36"><b>${NAME}</b></a>
 <nav aria-label="القائمة الرئيسية">${nav.map(n => `<a href="${n[0]}">${n[1]}</a>`).join('')}</nav>
 <a class="btn sm" href="/app/">دخول التطبيق</a></div></header><main id="main">`;
-const foot = `</main><footer class="ft"><div class="wrap"><div class="ft-g"><div><b>${NAME}</b><p>منصة وقفية لمتابعة حفظ القرآن الكريم ومراجعته، من الجوال والمتصفح.</p></div>
+const foot = `</main><footer class="ft"><div class="wrap"><div class="ft-g"><div><b>${NAME}</b><p>منصة لمتابعة حفظ القرآن الكريم ومراجعته، من الجوال والمتصفح.</p></div>
 <div><b>المنصة</b><a href="/product.html">المنتج</a><a href="/pricing.html">الأسعار</a><a href="/app/">دخول التطبيق</a></div>
 <div><b>القانونية</b><a href="/legal.html#privacy">سياسة الخصوصية</a><a href="/legal.html#terms">الشروط والأحكام</a><a href="/legal.html#refund">سياسة الاسترداد</a></div>
-<div><b>تواصل</b><p>من داخل التطبيق: زر «💡 اقتراح» في الرئيسية.</p></div></div><p class="cp">© ${NAME} — وقف لخدمة القرآن وأهله</p></div></footer></body></html>`;
+<div><b>تواصل</b><p>من داخل التطبيق: زر «💡 اقتراح» في الرئيسية.</p></div></div><p class="cp">© ${NAME} — لخدمة القرآن وأهله</p></div></footer></body></html>`;
 const cta = `<section class="sec alt"><div class="wrap c"><h2>ابدأ مجاناً اليوم</h2><p>سجّل حلقتك في دقائق، وابدأ التسميع من جوالك.</p><a class="btn" href="/app/">ابدأ مجاناً</a></div></section>`;
 const faq = items => `<div class="faq">${items.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>`;
 const FAQ = [
@@ -49,7 +49,7 @@ pages['index.html'] = head(`${NAME} — أدر حلقتك بسهولة`, 'منص
 <section class="sec"><div class="wrap"><h2>لقطات من التطبيق</h2><div class="grid3"><div class="shot ph"><span>لقطة: التسميع</span></div><div class="shot ph"><span>لقطة: التحضير</span></div><div class="shot ph"><span>لقطة: كشف A4</span></div></div></div></section>
 <section class="sec alt"><div class="wrap"><h2>ابدأ في 3 خطوات</h2><ol class="steps"><li><b>سجّل</b> حسابك مجاناً.</li><li><b>أضف</b> حلقتك وطلابك.</li><li><b>ابدأ</b> التسميع والتحضير.</li></ol></div></section>
 <section class="sec"><div class="wrap"><h2>الأسعار</h2>${price()}<p class="c"><a href="/pricing.html">تفاصيل الباقات والمقارنة ←</a></p></div></section>
-<section class="sec alt" id="waqf"><div class="wrap narrow"><h2>لماذا مجاني في البداية؟</h2><p>«صاحب القرآن» وقف لخدمة القرآن وأهله، وأساس الخدمة مجاني دائماً: التسميع والحضور. وتتيح الاشتراكات تغطية تكاليف الخوادم والتطوير ليستمر الوقف.</p>
+<section class="sec alt" id="waqf"><div class="wrap narrow"><h2>لماذا مجاني في البداية؟</h2><p>«صاحب القرآن» منصة لخدمة القرآن وأهله، وأساس الخدمة مجاني دائماً: التسميع والحضور. وتتيح الاشتراكات تغطية تكاليف الخوادم والتطوير لتستمر المنصة.</p>
 <p><b>اكفل حلقة:</b> يمكنك دفع اشتراك حلقة صغيرة أو مدرسة، وللحلقات الخيرية الصغيرة باقة مجانية بطلب يراجعه المشرف. تواصل معنا من زر «💡 اقتراح» داخل التطبيق.</p><a class="btn" href="/app/">ابدأ</a></div></section>
 <section class="sec"><div class="wrap narrow"><h2>أسئلة شائعة</h2>${faq(FAQ)}</div></section>` + cta + script + foot;
 pages['pricing.html'] = head(`الأسعار — ${NAME}`, 'باقات مجانية ومدفوعة لإدارة حلقات التحفيظ، شهرية أو سنوية.', 'pricing.html') + `
@@ -68,7 +68,7 @@ pages['thanks.html'] = head('شكراً لك — '+NAME, 'تمت عملية ال
 pages['legal.html'] = head(`السياسات — ${NAME}`, 'سياسة الخصوصية والشروط والأحكام وسياسة الاسترداد.', 'legal.html') + `
 <section class="sec"><div class="wrap narrow legal"><p class="note">نصوص مبدئية تُراجع قبل الإطلاق الرسمي.</p>
 <h2 id="privacy">سياسة الخصوصية</h2><p>نجمع بيانات الحساب (الاسم والبريد) وبيانات الحلقات والطلاب التي تُدخلها أنت، لتشغيل الخدمة فقط. لا نبيع البيانات ولا نشاركها مع أطراف إعلانية. تُحفظ على خادم محمي، ويمكنك طلب تصديرها أو حذفها في أي وقت. يتم الدفع عبر Hotmart ولا نحتفظ ببيانات بطاقتك.</p>
-<h2 id="terms">الشروط والأحكام</h2><p>الخدمة وقف لخدمة القرآن وأهله. أنت مسؤول عن صحة البيانات التي تُدخلها وعن حفظ بيانات الدخول. لا تُحذف بياناتك عند انتهاء الاشتراك، وتعود لباقة مجانية بحدودها. نحتفظ بحق تعديل الباقات والأسعار مع إعلان مسبق.</p>
+<h2 id="terms">الشروط والأحكام</h2><p>الخدمة مخصصة لخدمة القرآن وأهله. أنت مسؤول عن صحة البيانات التي تُدخلها وعن حفظ بيانات الدخول. لا تُحذف بياناتك عند انتهاء الاشتراك، وتعود لباقة مجانية بحدودها. نحتفظ بحق تعديل الباقات والأسعار مع إعلان مسبق.</p>
 <h2 id="refund">سياسة الاسترداد</h2><p>يمكنك طلب استرداد قيمة الاشتراك وفق سياسة الضمان في Hotmart خلال المدة المحددة فيها. يتوقف الاشتراك فور الاسترداد وتبقى بياناتك محفوظة.</p></div></section>` + foot;
 pages['index.html'] = pages['index.html'].replace('</head>', '<script>if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) location.replace("/app/");</script></head>');
 for (const [f, h] of Object.entries(pages)) fs.writeFileSync(path.join(root, f), h);
