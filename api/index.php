@@ -776,7 +776,7 @@ try {
     case 'aff_me': {   // نافذة التسويق بالعمولة لأي مستخدم: رابطه وعملاؤه وعمولاته
         $u = need(); ensureBilling(); q("UPDATE commissions SET status='payable' WHERE status='pending' AND payable_at<=CURDATE()");
         $c = affCfg(); $terms = ['rate' => min($c['rate'], $c['max_rate']), 'cap_usd' => $c['cap'], 'hold' => $c['hold']];
-        $a = q('SELECT * FROM affiliates WHERE user_id=? ORDER BY id LIMIT 1', [$u['id']])->fetch();
+        $a = q('SELECT * FROM affiliates WHERE user_id=? OR (user_id IS NULL AND contact<>\'\' AND LOWER(contact)=LOWER(?)) ORDER BY (user_id IS NULL), id LIMIT 1', [$u['id'], (string)($u['email'] ?? '')])->fetch();
         if (!$a) out(['state' => 'none', 'terms' => $terms]);
         if (!$a['active']) out(['state' => 'pending', 'terms' => $terms]);
         $sch = q('SELECT s.id, s.name, sa.set_at FROM school_aff sa JOIN schools s ON s.id=sa.school_id WHERE sa.affiliate_id=? ORDER BY sa.set_at DESC', [$a['id']])->fetchAll();

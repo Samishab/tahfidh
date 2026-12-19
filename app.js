@@ -248,9 +248,9 @@ const closeModal = () => { $('#modal').hidden = true; $('#modal').innerHTML = ''
 const logoImg = (c = 'logo') => `<img class="${c}" data-act="site" style="cursor:pointer" title="موقع المنصة" src="${esc(brand().logo) || 'icon.svg'}" alt="شعار">`;
 const initial = n => esc([...String(n).trim()][0] || '؟');
 /* حفظ مكان المستخدم داخل التطبيق ليبقى فيه عند تحديث الصفحة (لكل الحسابات) */
-const NAV_KEYS = ['form', 'fixed', 'view', 'sid', 'thread', 'mt', 'ro', 'mo', 'sp', 'sfrom', 'sto', 'mode', 'off', 'cid', 'mschool'];
+const NAV_KEYS = ['form', 'fixed', 'view', 'sid', 'thread', 'mt', 'sec', 'ro', 'mo', 'sp', 'sfrom', 'sto', 'mode', 'off', 'cid', 'mschool'];
 function saveNav() {
-  try { if (!db.me || ['verify', 'signup', 'feedback'].includes(st.view)) return; const o = { uid: db.me.id }; NAV_KEYS.forEach(k => { o[k] = st[k]; }); sessionStorage.setItem('tahfidh_nav', JSON.stringify(o)); } catch { }
+  try { if (!db.me || ['verify', 'signup', 'feedback'].includes(st.view)) return; const o = { uid: db.me.id, y: scrollY }; NAV_KEYS.forEach(k => { o[k] = st[k]; }); sessionStorage.setItem('tahfidh_nav', JSON.stringify(o)); } catch { }
 }
 const NAV_VIEWS = ['about', 'home', 'add', 'students', 'student', 'stats', 'search', 'settings', 'report', 'monthly', 'cert', 'statement', 'messages', 'manage', 'account', 'attendance', 'attreports', 'today'];
 function restoreNav() {
@@ -260,8 +260,10 @@ function restoreNav() {
     if (st.sid && !student(st.sid)) { st.sid = null; if (['student', 'report', 'statement', 'cert'].includes(st.view)) st.view = 'home'; }
     if (st.thread && !(db.contacts.users || {})[st.thread]) st.thread = null;
     if (isAdmin() && st.mt) st.mtInit = true;
+    if (o.y > 0) { let n = 0; const t = setInterval(() => { scrollTo(0, o.y); if (Math.abs(scrollY - o.y) < 4 || ++n > 12) clearInterval(t); }, 250); }   // العودة لنفس موضع التمرير بعد التحديث
   } catch { }
 }
+let _sy; addEventListener('scroll', () => { clearTimeout(_sy); _sy = setTimeout(() => { try { saveNav(); } catch { } }, 250); }, { passive: true });
 const go = (v, extra = {}) => { Object.assign(st, extra, { view: v }); render(); scrollTo(0, 0); };
 const empty = (ico, txt) => `<div class="empty"><span class="ico">${ico}</span>${txt}</div>`;
 const waNum = p => { const d = String(p || '').replace(/\D/g, ''); return /^05\d{8}$/.test(d) ? '966' + d.slice(1) : d; };

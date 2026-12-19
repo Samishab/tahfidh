@@ -294,6 +294,7 @@ function halaqatSection() {
     ${HQ.list.length ? `<div class="hqgrid">${HQ.list.map(h => `<div class="hqc"><div class="hqsq"><span>🕌</span><b>${esc(h.name)}</b><small>${n(h)} طالب</small></div>
       <div class="hqb"><button class="btn light sm" data-act="hq-stu" data-id="${h.id}" title="إعدادات الحلقة">⚙️</button><button class="btn red sm" data-act="hq-del" data-id="${h.id}" title="حذف الحلقة">🗑</button></div></div>`).join('')}</div>` : `<p class="hint" style="margin:10px 0 0">لا توجد حلقات بعد. أضف الحلقة الأولى أعلاه.</p>`}</div>
   <div class="card"><h3>👥 الطلاب <span class="hint" id="hqcount">${R.n} من ${db.students.length}</span></h3>
+    <button class="btn gold block" style="margin-bottom:10px" data-act="add-student">➕ إضافة طالب</button>
     ${HQ.list.length ? '' : '<p class="hint" style="margin:0 0 8px">أنشئ حلقة أولاً لتنسب إليها الطلاب.</p>'}
     <div class="hqf"><input id="hqs" type="search" placeholder="🔍 بحث..." value="${esc(HQ.q || '')}">
       <select id="hqqf"><option value="all" ${qf === 'all' ? 'selected' : ''}>كل الحقول</option><option value="name" ${qf === 'name' ? 'selected' : ''}>الاسم</option><option value="group" ${qf === 'group' ? 'selected' : ''}>الحلقة</option><option value="teacher" ${qf === 'teacher' ? 'selected' : ''}>المعلم</option><option value="program" ${qf === 'program' ? 'selected' : ''}>البرنامج</option></select>
