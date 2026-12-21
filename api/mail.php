@@ -168,6 +168,7 @@ function otpHash(string $code): string { return hash_hmac('sha256', $code, encKe
 
 /* ================= إعدادات افتراضية + لوحة التحكم ================= */
 const SETTING_DEFAULTS = [
+    'sponsor_enabled' => '1', 'sponsor_show_country' => '1',
     'reg_open' => '1', 'login_password' => '1', 'login_otp_email' => '1', 'login_otp_wa' => '0', 'login_otp_sms' => '0',
     'otp_ttl' => '10', 'otp_max_attempts' => '5', 'otp_cooldown' => '60', 'otp_hour_limit' => '6',
     'otp_message' => 'رمز الدخول إلى {platform}: {code} (صالح {minutes} دقائق). لا تشاركه مع أحد.',

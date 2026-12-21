@@ -5,7 +5,7 @@ async function loadAdminTab() {
   const k = st.mt, need = { overview: ['overview'], inbox: ['inbox'], auth: ['settings', 'mail'], platform: ['settings'], audit: ['audit', 'mail', 'trash'], aff: ['aff'], subs: ['subs'] }[k];
   if (!need) return;
   st.adm.busy = st.adm.busy || {};
-  const fetchers = { overview: () => api('admin_overview'), settings: () => api('settings_get'), mail: () => api('mail_get'), audit: () => api('audit_list'), trash: () => api('trash_list'), inbox: () => api('feedback_list'), aff: () => api('aff_list'), subs: () => api('subs_list') };
+  const fetchers = { overview: () => api('admin_overview'), settings: () => api('settings_get'), mail: () => api('mail_get'), audit: () => api('audit_list'), trash: () => api('trash_list'), inbox: () => api('feedback_list'), aff: () => api('aff_list'), subs: () => Promise.all([api('subs_list'), api('sponsor_admin')]).then(([a, b]) => ({ ...a, sp: b })) };
   for (const n of need) {
     if (st.adm[n] || st.adm.busy[n]) continue;
     st.adm.busy[n] = true;
@@ -104,6 +104,12 @@ function secPlatform() {
   const S = st.adm.settings; if (!S) return admLoading(); if (S.error) return admErr(S);
   const p = S.platform, logo = st.tmpPlat !== undefined ? st.tmpPlat : p.platform_logo;
   return `
+  <div class="card"><h3>🤝 كفالة الحلقات</h3>
+    <form id="adm_sponsor" class="gap">
+      ${sw('sponsor_enabled', 'تفعيل صفحة كفالة الحلقات (إيقافها يخفي الصفحة ويمنع الطلبات الجديدة)', (S.sponsor || {}).sponsor_enabled !== '0')}
+      ${sw('sponsor_show_country', 'إظهار دولة الحلقة للكافل', (S.sponsor || {}).sponsor_show_country !== '0')}
+      <button class="btn block">حفظ</button>
+    </form></div>
   <div class="card"><h3>🎨 هوية المنصة</h3>
     <form id="adm_platform" class="gap">
       <div class="logo-pick"><img class="logo" id="pprev" src="${esc(logo) || 'icon.svg'}"><div style="flex:1"><label class="f">شعار المنصة</label><input type="file" id="plogo" accept="image/*" style="padding:8px">
@@ -135,7 +141,7 @@ function secPlatform() {
 }
 
 /* ---------- صندوق الرسائل والاقتراحات ---------- */
-const FB_AR = { contact: '✉️ تواصل', suggestion: '💡 اقتراح', issue: '🐞 مشكلة', praise: '🌟 رأي / شكر' };
+const FB_AR = { contact: '✉️ تواصل', suggestion: '💡 اقتراح', issue: '🐞 مشكلة', praise: '🌟 رأي / شكر', enterprise: '🏢 طلب باقة مؤسسات', sponsor: '🤝 كفالة', subs: '💳 اشتراك' };
 function secInbox() {
   const I = st.adm.inbox; if (!I) return admLoading(); if (I.error) return admErr(I);
   return `<div class="card"><h3>💬 الرسائل والاقتراحات ${I.unread ? `<span class="more">${I.unread} جديدة</span>` : ''}</h3>
@@ -212,6 +218,8 @@ document.addEventListener('submit', async e => {
       await api('aff_link', { school_id: +f.elements.school_id.value, affiliate_id: +f.elements.affiliate_id.value || 0 }); st.adm.aff = null;
     } else if (f.id === 'adm_billing') {
       await api('settings_save', { group: 'billing', values: { hottok: f.elements.hottok.value } }); f.elements.hottok.value = ''; toast('تم حفظ الرمز ✔'); await refresh();
+    } else if (f.id === 'adm_sponsor') {
+      await api('settings_save', { group: 'sponsor', values: { sponsor_enabled: ck('sponsor_enabled'), sponsor_show_country: ck('sponsor_show_country') } }); toast('تم الحفظ ✔'); await refresh();
     } else if (f.id === 'adm_platform') {
       ['platform_name', 'platform_tagline', 'platform_waqf', 'about_text', 'contact_email', 'beta_badge', 'beta_note', 'announce_title', 'announce_text', 'announce_audience'].forEach(k => { v[k] = f.elements[k].value; });
       v.week_start = +f.elements.week_start.value; v.announce_on = ck('announce_on');
@@ -301,6 +309,7 @@ document.addEventListener('input', e => { if (e.target.id !== 'affq') return; cl
 Object.assign(acts, { 'aff-pick': id => { const u = (st.affUsers || []).find(x => +x.id === +id); if (!u) return; st.affEdit = { id: '', user_id: u.id, name: u.name, contact: u.email || u.phone || '', rate: null, note: '', active: 1 }; render(); } });
 
 /* ---------- الاشتراكات والمدفوعات ---------- */
+const SP_ST = { pending: '⏳ بانتظار الاعتماد', open: '✅ ظاهرة للكفلاء', funded: '💝 مكفولة', hidden: '🙈 مخفية' };
 const SUB_ST = { active: 'فعّال', trial: 'تجربة', grace: 'مهلة سماح', canceled: 'ملغى', refunded: 'مسترد' };
 function secSubs() {
   const D = st.adm.subs; if (!D) return admLoading(); if (D.error) return admErr(D);
@@ -310,6 +319,13 @@ function secSubs() {
     ${D.subs.length ? D.subs.map(s => `<div style="border-bottom:1px solid #eee;padding:8px 0"><b>${esc(s.school || '—')}</b> — ${esc(pn(s.plan))} (${s.period === 'year' ? 'سنوي' : 'شهري'})
       <div class="hint">${SUB_ST[s.status] || s.status} • ${s.source === 'hotmart' ? 'Hotmart' : 'يدوي'} • ${AD(s.starts_at)} ← ${s.ends_at ? AD(s.ends_at) : '—'}${s.buyer_email ? ' • ' + esc(s.buyer_email) : ''}${s.note ? ' • ' + esc(s.note) : ''}</div>
       ${['active', 'trial', 'grace'].includes(s.status) ? `<button class="btn light sm auto" data-act="sub-stop" data-id="${s.id}">إيقاف</button>` : ''}</div>`).join('') : '<p class="hint">لا توجد اشتراكات بعد. الجميع على الباقة المجانية.</p>'}</div>
+  <div class="card"><h3>🤝 طلبات كفالة الحلقات (${AD((D.sp ? D.sp.requests : []).length)})</h3>
+    <p class="hint" style="margin:0 0 8px">الحلقة المجانية تطلب الكفالة من «اشتراكي»؛ بعد اعتمادك تظهر في صفحة الكفالة العامة. الكفالة تغطي اشتراك المنصة فقط.</p>
+    ${(D.sp ? D.sp.requests : []).length ? D.sp.requests.map(r => `<div style="border-bottom:1px solid #eee;padding:8px 0"><b>${esc(r.name)}</b> — ${esc(pn(r.plan))}${r.country ? ' • ' + esc(ccName(r.country)) : ''}
+      <div class="hint">${SP_ST[r.status] || r.status} • ${esc(String(r.created_at).slice(0, 10))}${r.about ? ' • ' + esc(r.about) : ''}</div>
+      <div class="row" style="margin-top:6px">${r.status !== 'open' && r.status !== 'funded' ? `<button class="btn sm auto" data-act="sp-set" data-id="${r.id}" data-st="open">✅ اعتماد وإظهار</button>` : ''}${r.status === 'open' ? `<button class="btn light sm auto" data-act="sp-set" data-id="${r.id}" data-st="hidden">إخفاء</button>` : ''}<button class="btn light sm auto" data-act="sp-set" data-id="${r.id}" data-st="delete">🗑 حذف</button></div></div>`).join('') : '<p class="hint">لا توجد طلبات كفالة.</p>'}</div>
+  <div class="card"><h3>💝 عمليات الكفالة (آخر ${AD((D.sp ? D.sp.pays : []).length)})</h3>
+    ${(D.sp ? D.sp.pays : []).length ? D.sp.pays.map(p => `<div class="hint" style="padding:6px 0;border-bottom:1px solid #f0f0f0"><b>${esc(p.school || '—')}</b> — ${p.status === 'paid' ? '✅ مدفوعة' : '⏳ بدأت ولم تكتمل'} • ${esc(pn(p.plan))} (${p.period === 'year' ? 'سنوي' : 'شهري'}) • ${esc(String(p.created_at).slice(0, 16))}<br>الكافل: ${esc(p.donor_name || 'فاعل خير')}${p.donor_phone ? ' • ' + esc(p.donor_phone) : ''}${p.donor_email ? ' • ' + esc(p.donor_email) : ''}${p.donor_note ? '<br>ملاحظة: ' + esc(p.donor_note) : ''}</div>`).join('') : '<p class="hint">لا توجد عمليات بعد.</p>'}</div>
   <div class="card"><h3>🎁 منح باقة يدوياً</h3><p class="hint" style="margin:0 0 8px">للحلقات الخيرية أو الهدايا أو التعويض. تُفعَّل فوراً حتى التاريخ المحدد.</p>
     <form id="adm_subgrant" class="gap"><div class="row"><div><label class="f">الحلقة</label><select name="school_id" required><option value="">اختر…</option>${D.schools.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
       <div><label class="f">الباقة</label><select name="plan">${D.plans.filter(p => p.key !== 'free').map(p => `<option value="${p.key}">${esc(p.name)}</option>`).join('')}</select></div></div>
@@ -317,4 +333,5 @@ function secSubs() {
   <div class="card"><h3>📨 سجل إشعارات Hotmart (آخر ${AD(D.events.length)})</h3>
     ${D.events.length ? D.events.map(e => `<div class="hint" style="padding:4px 0;border-bottom:1px solid #f0f0f0"><b dir="ltr">${esc(e.event_type)}</b> — ${esc(e.result || '—')} • ${esc(e.created_at)}</div>`).join('') : '<p class="hint">لم تصل إشعارات بعد.</p>'}</div>`;
 }
-Object.assign(acts, { 'sub-stop': async id => { if (!confirmDel('إيقاف هذا الاشتراك الآن؟')) return; try { await api('sub_stop', { id: +id }); st.adm.subs = null; render(); } catch (e) { toast(e.message); } } });
+Object.assign(acts, { 'sp-set': async (id, el) => { try { if (el.dataset.st === 'delete' && !confirmDel('حذف طلب الكفالة هذا؟')) return; await api('sponsor_set', { id: +id, status: el.dataset.st }); st.adm.subs = null; render(); } catch (e) { toast(e.message); } },
+  'sub-stop': async id => { if (!confirmDel('إيقاف هذا الاشتراك الآن؟')) return; try { await api('sub_stop', { id: +id }); st.adm.subs = null; render(); } catch (e) { toast(e.message); } } });

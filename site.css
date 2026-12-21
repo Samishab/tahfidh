@@ -24,3 +24,6 @@ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #c9
 @media(max-width:640px){.hd-in{gap:8px;padding-block:8px}.hd nav{order:3;flex:1 0 100%;flex-wrap:nowrap;justify-content:space-between;gap:0}.hd nav a{padding:6px 8px;font-size:14px;white-space:nowrap}.hd-in>.btn{margin-inline-start:auto;padding:7px 12px;font-size:14px}}
 
 .lang{color:#d6e8df;text-decoration:none;padding:6px 10px;border:1px solid rgba(255,255,255,.3);border-radius:8px;font-size:14px}.lang:hover{background:rgba(255,255,255,.12)}html[dir=ltr] body{text-align:left}html[dir=ltr] .c,html[dir=ltr] .hero .acts{text-align:center}
+.sp-c{display:flex;flex-direction:column;gap:8px}.sp-c .btn{align-self:flex-start;margin-top:auto}.sp-m{color:#5b6b64;font-size:.92rem;margin:.2rem 0}
+.sp-f{max-width:560px;margin:0 auto}.sp-f label,.ct label{display:block;margin:10px 0;font-weight:700}.sp-f input,.sp-f select,.sp-f textarea,.ct input,.ct select,.ct textarea{display:block;width:100%;margin-top:6px;padding:10px 12px;border:1px solid #cfd9d2;border-radius:10px;font:inherit}
+.sp-e{color:#b3261e;margin:8px 0 0}.sp-ok{color:#14704f;margin:8px 0 0}.ct{max-width:560px;margin:16px auto 0}.ct small{font-weight:400;color:#6b7d75}

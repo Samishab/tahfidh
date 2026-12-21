@@ -138,6 +138,33 @@ function subLoad(force) {
   if ((SUB.d && !force) || SUB.loading) return; SUB.loading = true;
   api('sub_status').then(r => { SUB.d = r; SUB.loading = false; render(); }).catch(e => { SUB.loading = false; SUB.d = { error: e.message }; render(); });
 }
+/* ---- طلب كفالة الحلقة + تنبيه قرب الانتهاء ---- */
+const SPN = { d: null, loading: false };
+function spLoad(force) { if ((SPN.d && !force) || SPN.loading) return; SPN.loading = true; api('sponsor_my').then(r => { SPN.d = r; SPN.loading = false; render(); }).catch(() => { SPN.loading = false; SPN.d = { off: true }; }); }
+const SPN_ST = { pending: '⏳ بانتظار اعتماد الإدارة', open: '✅ ظاهرة للكفلاء الآن', funded: '💝 تمت كفالتها', hidden: '🙈 غير ظاهرة حالياً' };
+function sponsorCard(d) {
+  if (d.plan !== 'free') return ''; spLoad(); const x = SPN.d; if (!x || x.off || !x.enabled) return '';
+  const r = x.req, fd = n => AD(n);
+  return `<div class="card"><h3>🤝 طلب كفالة الاشتراك</h3>
+    <p class="hint" style="margin:0 0 8px">إن كانت حلقتكم تحتاج دعماً، سجّلوها هنا ليظهر طلبكم لمن يرغب بكفالة اشتراككم في المنصة. الكفالة تغطي <b>اشتراك المنصة فقط</b>، ولا تُحوَّل أي أموال إليكم، ولا يظهر للكافل بريدكم ولا جوالكم.</p>
+    ${r ? `<div class="info" style="margin-bottom:8px">حالة طلبكم: <b>${SPN_ST[r.status] || r.status}</b></div>` : ''}
+    <form id="sp_form" class="gap">
+      <div><label class="f">الدولة</label><select name="country">${ccOptions(x.country || '')}</select></div>
+      <div><label class="f">الباقة المطلوبة</label><select name="plan">${['teacher', 'school'].map(k => `<option value="${k}" ${r && r.plan === k ? 'selected' : ''}>${esc(d.plans[k].name)} — ${fd(d.plans[k].price_month)} ${d.currency || '$'} / شهر${k === 'teacher' ? '' : ''}</option>`).join('')}</select></div>
+      <div><label class="f">نبذة تظهر للكافل <span class="hint">(اختياري — لا تكتب بريداً ولا جوالاً)</span></label><textarea name="about" maxlength="400" rows="3" placeholder="مثال: حلقة لتحفيظ الأطفال، عدد طلابها ...">${esc(r ? r.about : '')}</textarea></div>
+      <button class="btn block gold">${r ? 'تحديث الطلب' : 'تسجيل طلب الكفالة'}</button>
+      ${r ? '<button type="button" class="btn light block" data-act="sp-cancel">إلغاء الطلب</button>' : ''}
+    </form></div>`;
+}
+document.addEventListener('submit', async e => { const f = e.target; if (f.id !== 'sp_form') return; e.preventDefault(); try { await api('sponsor_request', { country: f.elements.country.value, plan: f.elements.plan.value, about: f.elements.about.value }); toast('وصل طلبك، وسيظهر بعد اعتماد الإدارة ✔'); SPN.d = null; await refresh(); render(); } catch (er) { toast(er.message); } });
+Object.assign(acts, { 'sp-cancel': async () => { if (!confirm('إلغاء طلب الكفالة؟')) return; try { await api('sponsor_request', { cancel: 1 }); SPN.d = null; render(); } catch (er) { toast(er.message); } } });
+/* تنبيه في الرئيسية عند اقتراب انتهاء الاشتراك (٧ أيام فأقل) */
+function subSoonBanner() {
+  if (!db.me || db.me.role !== 'school_admin' || typeof subLoad !== 'function') return ''; subLoad(); const d = SUB.d, s = d && d.sub;
+  if (!s || !s.ends_at || d.plan === 'free') return '';
+  const left = Math.ceil((new Date(s.ends_at + 'T23:59:59') - new Date()) / 864e5); if (left > 7 || left < 0) return '';
+  return `<div class="card" data-act="upgrade" style="cursor:pointer;border:1.5px solid #d9822b;background:#fff8ec"><b>⏳ ينتهي اشتراك «${esc(d.plan_name)}» ${left <= 0 ? 'اليوم' : 'خلال ' + AD(left) + (left === 1 ? ' يوم' : ' أيام')}</b><div class="hint">اضغط للتجديد من «اشتراكي». بياناتك محفوظة في كل الأحوال.</div></div>`;
+}
 function mySubSection() {
   subLoad(); const d = SUB.d; if (!d) return `<div class="card">${empty('⏳', 'جارٍ التحميل...')}</div>`; if (d.error) return `<div class="card"><div class="info err">${esc(d.error)}</div></div>`;
   const NA = { students: 'الطلاب', halaqat: 'الحلقات', teachers: 'المعلمون' }, fd = x => x ? AD(x) : '—';
@@ -150,6 +177,7 @@ function mySubSection() {
     <p class="hint" style="margin:0 0 6px">الحالة: <b>${st0}</b>${s && s.ends_at ? ` — ${s.status === 'active' ? 'تجديدها/انتهاؤها' : 'تنتهي'} في ${fd(s.ends_at)}` : ''}</p>
     ${['students', 'halaqat', 'teachers'].map(bar).join('')}
     ${d.over.length ? `<div class="info" style="margin-top:8px">استخدامك يتجاوز حدود باقتك الحالية. ${d.enforced ? 'لا يمكن الإضافة حتى تُرقّي الباقة' : 'سيبدأ تطبيق الحدود بعد ' + fd(d.enforce_from)}، وبياناتك كلها محفوظة.</div>` : ''}</div>
+  ${sponsorCard(d)}
   <div class="card"><h3>⬆️ الترقية</h3>
     ${['teacher', 'school'].some(k => ['free', 'teacher', 'school', 'enterprise'].indexOf(k) > ['free', 'teacher', 'school', 'enterprise'].indexOf(d.plan)) ? `<div class="seg"><button class="${SUB.per === 'month' ? 'on' : ''}" data-act="sub-per" data-id="month">شهري</button><button class="${SUB.per === 'year' ? 'on' : ''}" data-act="sub-per" data-id="year">سنوي (شهران مجاناً)</button></div>` : ''}
     ${(() => { const ORD = ['free', 'teacher', 'school', 'enterprise'], cur0 = ORD.indexOf(d.plan); return ['teacher', 'school'].filter(k => ORD.indexOf(k) > cur0).length ? '' : '<div class="info" style="margin-top:10px">🎉 أنت على أعلى باقة متاحة، ولا توجد ترقية أعلى منها.' + (s && s.source !== 'hotmart' ? ' (الباقة ممنوحة من الإدارة)' : '') + '</div>'; })()}

@@ -13,6 +13,13 @@ const CC_LIST = (() => {
 })();
 const ccNorm = s => s.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');   // ليجد البحثُ «اسبانيا» و«إسبانيا»
 const ccLabel = c => `${(typeof LANG !== 'undefined' && LANG === 'en') ? c.en : c.name} +${c.code}`;
+/* قائمة دول للاختيار (للحلقة أو الكفالة) بالاسم حسب لغة الواجهة */
+function ccOptions(sel) {
+  const en = typeof LANG !== 'undefined' && LANG === 'en', seen = new Set(), L = CC_LIST.filter(c => !seen.has(c.iso) && seen.add(c.iso));
+  L.sort((a, b) => en ? a.en.localeCompare(b.en) : a.name.localeCompare(b.name, 'ar'));
+  return '<option value="">—</option>' + L.map(c => `<option value="${c.iso}" ${c.iso === sel ? 'selected' : ''}>${esc(en ? c.en : c.name)}</option>`).join('');
+}
+const ccName = iso => { const c = CC_LIST.find(x => x.iso === iso); return c ? ((typeof LANG !== 'undefined' && LANG === 'en') ? c.en : c.name) : ''; };
 function ccDatalist() {
   if (document.getElementById('cclist')) return;
   const d = document.createElement('datalist'); d.id = 'cclist';

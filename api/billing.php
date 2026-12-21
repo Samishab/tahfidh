@@ -12,6 +12,10 @@ function ensureBilling(): void {
     q("CREATE TABLE IF NOT EXISTS affiliates (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(120) NOT NULL, contact VARCHAR(190) NOT NULL DEFAULT '', code VARCHAR(20) NOT NULL, user_id INT UNSIGNED NULL, rate DECIMAL(5,2) NULL, active TINYINT NOT NULL DEFAULT 1, note VARCHAR(300) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY c (code)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS school_aff (school_id INT UNSIGNED NOT NULL PRIMARY KEY, affiliate_id INT UNSIGNED NOT NULL, set_by VARCHAR(10) NOT NULL DEFAULT 'admin', set_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS commissions (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, affiliate_id INT UNSIGNED NOT NULL, school_id INT UNSIGNED NOT NULL, sale_usd DECIMAL(10,2) NOT NULL, rate DECIMAL(5,2) NOT NULL, amount_usd DECIMAL(10,2) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'pending', tx_ref VARCHAR(120) NOT NULL, payable_at DATE NOT NULL, paid_at DATETIME NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY t (tx_ref), KEY a (affiliate_id,status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    q("CREATE TABLE IF NOT EXISTS sponsor_requests (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, school_id INT UNSIGNED NOT NULL, plan VARCHAR(10) NOT NULL DEFAULT 'teacher', about VARCHAR(400) NOT NULL DEFAULT '', status VARCHAR(10) NOT NULL DEFAULT 'pending', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u (school_id), KEY k (status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    q("CREATE TABLE IF NOT EXISTS sponsor_pays (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, req_id INT UNSIGNED NOT NULL, school_id INT UNSIGNED NOT NULL, donor_name VARCHAR(120) NOT NULL DEFAULT '', donor_phone VARCHAR(40) NOT NULL DEFAULT '', donor_email VARCHAR(190) NOT NULL DEFAULT '', donor_note VARCHAR(500) NOT NULL DEFAULT '', plan VARCHAR(10) NOT NULL DEFAULT 'teacher', period VARCHAR(10) NOT NULL DEFAULT 'month', status VARCHAR(10) NOT NULL DEFAULT 'started', tx_ref VARCHAR(80) NOT NULL DEFAULT '', ip VARCHAR(45) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY k (status), KEY i (ip,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    q("CREATE TABLE IF NOT EXISTS sub_reminders (sub_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL, sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (sub_id,kind)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    try { q('ALTER TABLE schools ADD COLUMN country CHAR(2) NULL'); } catch (Throwable $e) { }
     try { q('ALTER TABLE affiliates ADD COLUMN user_id INT UNSIGNED NULL AFTER code'); } catch (Throwable $e) { }
 }
 
@@ -69,4 +73,76 @@ function affCommission(int $sch, string $plan, string $per, string $tx, string $
     $rate = min($a['rate'] !== null ? (float)$a['rate'] : $c['rate'], $c['max_rate']); $amt = round(min($sale * $rate / 100, $c['cap']), 2);
     q('INSERT IGNORE INTO commissions (affiliate_id,school_id,sale_usd,rate,amount_usd,tx_ref,payable_at) VALUES (?,?,?,?,?,?,DATE_ADD(CURDATE(), INTERVAL ? DAY))', [$a['id'], $sch, $sale, $rate, $amt, $tx, $c['hold']]);
     return ' +commission:' . $amt;
+}
+
+/* ================= إشعارات المدير + بريد موحّد القالب ================= */
+/** يرسل رسالة بالقالب الموحّد (mailLayout) — كل رسائل المنصة تمر من هنا أو من دوال mail.php التي تستخدم القالب نفسه */
+function sendNotice(string $to, string $subject, string $title, string $innerHtml, string $plain, string $kind = 'notice', string $btnUrl = '', string $btnLabel = ''): array {
+    $inner = $innerHtml . ($btnUrl !== '' ? mailBtn($btnUrl, $btnLabel) : '');
+    return smtpSend($to, $subject, mailLayout($title, $inner, $title), $plain . mailPlainFoot(), $kind);
+}
+function mailHello(string $name): string { return '<p style="margin:0 0 8px;font-size:17px;font-weight:bold;color:#0b5d45;">مرحباً ' . h($name) . ' 🌿</p>'; }
+function mailBox(array $rows): string {
+    $o = '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0;width:100%;border:1px solid #e8e2d3;border-radius:10px;font-size:14px;">'; $i = 0;
+    foreach ($rows as $k => $v) { if ($v === '' || $v === null) continue; $o .= '<tr><td style="padding:8px 12px;color:#6b7d75;width:34%;' . ($i ? 'border-top:1px solid #f0ece0;' : '') . '">' . h((string)$k) . '</td><td style="padding:8px 12px;' . ($i ? 'border-top:1px solid #f0ece0;' : '') . '">' . h((string)$v) . '</td></tr>'; $i++; }
+    return $o . '</table>';
+}
+function notifyEmails(): array {
+    $tos = array_values(array_filter(array_map('trim', explode(',', cfgv('contact_email')))));
+    if (!$tos) { $a1 = (string)q("SELECT email FROM users WHERE role='admin' AND email IS NOT NULL AND email<>'' ORDER BY id LIMIT 1")->fetchColumn(); if ($a1 !== '') $tos = [$a1]; }
+    return array_slice($tos, 0, 5);
+}
+/** إشعار لمدير المنصة: يظهر في «الرسائل والاقتراحات» بلوحة التحكم ويصل على بريدات الإشعار */
+function notifyAdmins(string $kind, string $subject, string $title, array $rows, string $line = ''): void {
+    $plain = $title . "\n" . ($line !== '' ? $line . "\n" : '');
+    foreach ($rows as $k => $v) if ($v !== '' && $v !== null) $plain .= "$k: $v\n";
+    try { q('INSERT INTO feedback (kind,name,email,message,ip) VALUES (?,?,?,?,?)', [mb_substr($kind, 0, 12), 'إشعار المنصة', '', mb_substr(trim($plain), 0, 2000), ip()]); } catch (Throwable $e) { }
+    if (!mailCfg()['enabled']) return;
+    $inner = '<p style="margin:0 0 6px;font-size:17px;font-weight:bold;color:#0b5d45;">' . h($title) . '</p>' . ($line !== '' ? '<p style="margin:0;">' . h($line) . '</p>' : '') . mailBox($rows);
+    foreach (notifyEmails() as $to) { try { sendNotice($to, '@@PN@@ — ' . $subject, $title, $inner, $plain, 'notify'); } catch (Throwable $e) { } }
+}
+function schoolAdminMails(int $sid): array {
+    return q("SELECT name,email FROM users WHERE school_id=? AND role='school_admin' AND email IS NOT NULL AND email<>''", [$sid])->fetchAll();
+}
+
+/* ================= كفالة الحلقات ================= */
+function sponsorPlanName(string $plan): string { return planCfg()['plans'][$plan]['name'] ?? $plan; }
+/** عند وصول الدفع: تُعلَّم العملية مدفوعة والطلب «مكفول»، ويُشعَر المدير والحلقة */
+function sponsorPaid(array $p, string $tx, string $buyer): void {
+    q("UPDATE sponsor_pays SET status='paid', tx_ref=? WHERE id=?", [mb_substr($tx, 0, 80), $p['id']]);
+    q("UPDATE sponsor_requests SET status='funded', updated_at=NOW() WHERE id=?", [$p['req_id']]);
+    $sc = q('SELECT name FROM schools WHERE id=?', [$p['school_id']])->fetch(); $sn = (string)($sc['name'] ?? '');
+    $who = $p['donor_name'] !== '' ? $p['donor_name'] : 'فاعل خير'; $per = $p['period'] === 'year' ? 'سنوي' : 'شهري';
+    notifyAdmins('sponsor', 'تمت كفالة حلقة', 'تمت كفالة حلقة 🎉', ['الحلقة' => $sn, 'الباقة' => sponsorPlanName($p['plan']) . " ($per)", 'الكافل' => $who, 'جواله' => $p['donor_phone'], 'بريده' => $p['donor_email'] ?: $buyer, 'ملاحظاته' => $p['donor_note'], 'رقم العملية' => $tx]);
+    foreach (schoolAdminMails((int)$p['school_id']) as $u) {
+        $inner = mailHello($u['name']) . '<p style="margin:0;">تمت كفالة اشتراك حلقتكم <b>' . h($sn) . '</b> في منصة @@PN@@ من <b>' . h($who) . '</b>، وأصبحت حلقتكم على باقة <b>' . h(sponsorPlanName($p['plan'])) . '</b> (' . h($per) . ').</p>'
+            . '<p style="margin:12px 0 0;">جزاه الله خيراً، وتقبّل منه ومنكم. الكفالة تغطي اشتراك المنصة فقط.</p>';
+        try { sendNotice($u['email'], 'تمت كفالة اشتراك حلقتكم', 'تمت كفالة حلقتكم', $inner, "مرحباً {$u['name']}\nتمت كفالة اشتراك حلقتكم $sn من $who، وأصبحت على باقة " . sponsorPlanName($p['plan']) . '.', 'sponsor', mailCfg()['site_url'] . '/app/', 'فتح المنصة'); } catch (Throwable $e) { }
+    }
+}
+
+/* ================= تذكيرات انتهاء الاشتراك (تُستدعى من cron يومياً) ================= */
+function runSubReminders(): array {
+    ensureBilling(); $sent = 0; $c = planCfg(); $site = mailCfg()['site_url'];
+    $rows = q("SELECT sb.*, DATEDIFF(sb.ends_at, CURDATE()) d, sc.name sname FROM subscriptions sb JOIN schools sc ON sc.id=sb.school_id WHERE sb.status IN ('active','trial','grace') AND sb.ends_at IS NOT NULL AND sb.ends_at BETWEEN DATE_SUB(CURDATE(), INTERVAL 3 DAY) AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)")->fetchAll();
+    foreach ($rows as $s) {
+        $d = (int)$s['d']; $kind = $d < 0 ? 'ended' : ($d <= 1 ? 'd1' : ($d <= 7 ? 'd7' : ''));
+        if ($kind === '' || $d > 7) continue;
+        if ($kind === 'd7' && $d > 7) continue;
+        if (q('SELECT 1 FROM sub_reminders WHERE sub_id=? AND kind=?', [$s['id'], $kind])->fetchColumn()) continue;
+        if ($kind === 'd1' && q("SELECT 1 FROM sub_reminders WHERE sub_id=? AND kind='ended'", [$s['id']])->fetchColumn()) continue;
+        $pn = $c['plans'][$s['plan']]['name'] ?? $s['plan']; $end = $s['ends_at'];
+        $title = $kind === 'ended' ? 'انتهى اشتراكك' : ($kind === 'd1' ? 'ينتهي اشتراكك غداً' : 'يقترب موعد انتهاء اشتراكك');
+        $body = $kind === 'ended'
+            ? '<p style="margin:0;">انتهت مدة اشتراك <b>' . h($s['sname']) . '</b> في باقة <b>' . h($pn) . '</b> بتاريخ <b>' . h($end) . '</b>، وعادت الحلقة إلى الباقة المجانية. <b>بياناتك كلها محفوظة ولم يُحذف منها شيء.</b></p><p style="margin:12px 0 0;">يمكنك التجديد في أي وقت من صفحة «اشتراكي».</p>'
+            : '<p style="margin:0;">ينتهي اشتراك <b>' . h($s['sname']) . '</b> في باقة <b>' . h($pn) . '</b> بتاريخ <b>' . h($end) . '</b> (بعد ' . $d . ' ' . ($d == 1 ? 'يوم' : 'أيام') . ').</p><p style="margin:12px 0 0;">إن كان التجديد التلقائي مفعّلاً في بوابة الدفع فلا حاجة لأي إجراء، وإلا فجدّد من صفحة «اشتراكي» حتى لا تعود الحلقة إلى الباقة المجانية.</p>';
+        $to = []; foreach (schoolAdminMails((int)$s['school_id']) as $u) $to[strtolower($u['email'])] = $u['name'];
+        if (!empty($s['buyer_email']) && filter_var($s['buyer_email'], FILTER_VALIDATE_EMAIL) && $s['source'] !== 'sponsor' && !q("SELECT 1 FROM sponsor_pays WHERE school_id=? AND status='paid' AND ?<>''", [$s['school_id'], $s['buyer_email']])->fetchColumn()) $to[strtolower($s['buyer_email'])] = $to[strtolower($s['buyer_email'])] ?? '';
+        foreach ($to as $em => $nm) { try { $r = sendNotice($em, '@@PN@@ — ' . $title, $title, mailHello($nm !== '' ? $nm : 'عزيزي المشترك') . $body, strip_tags(str_replace(['</p>', '<br>'], "\n", $body)), 'sub_reminder', $site . '/app/', 'فتح «اشتراكي»'); if (!empty($r['ok'])) $sent++; } catch (Throwable $e) { } }
+        q('INSERT IGNORE INTO sub_reminders (sub_id,kind) VALUES (?,?)', [$s['id'], $kind]);
+        if ($kind === 'ended') notifyAdmins('subs', 'انتهى اشتراك', 'انتهى اشتراك حلقة', ['الحلقة' => $s['sname'], 'الباقة' => $pn, 'انتهى في' => $end]);
+    }
+    /* الحلقات المكفولة التي انتهت كفالتها تعود لقائمة الكفالة */
+    q("UPDATE sponsor_requests r SET r.status='open', r.updated_at=NOW() WHERE r.status='funded' AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.school_id=r.school_id AND s.status IN ('active','trial','grace') AND (s.ends_at IS NULL OR s.ends_at>=CURDATE()))");
+    return ['reminders_sent' => $sent];
 }

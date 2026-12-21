@@ -362,7 +362,8 @@ function bootstrap(array $u): array {
         $schools = $sids ? q('SELECT id,name,logo,(SELECT COUNT(*) FROM users z WHERE z.school_id=schools.id AND z.solo=1) AS is_solo FROM schools WHERE id IN (' . implode(',', array_map('intval', $sids)) . ')')->fetchAll() : [];
     }
     $cf = []; foreach (q('SELECT id,chat_st_teachers a,chat_st_students b,chat_pa_teachers c FROM schools')->fetchAll() as $r) $cf[(int)$r['id']] = ['st_teachers' => (bool)$r['a'], 'st_students' => (bool)$r['b'], 'pa_teachers' => (bool)$r['c']];
-    $schools = array_map(fn($s) => ['chat' => $cf[(int)$s['id']] ?? null, 'id' => (int)$s['id'], 'name' => $s['name'], 'logo' => $s['logo'] ?? '', 'ns' => isset($s['ns']) ? (int)$s['ns'] : null, 'nt' => isset($s['nt']) ? (int)$s['nt'] : null,
+    $cc = []; try { foreach (q('SELECT id,country FROM schools')->fetchAll() as $r) $cc[(int)$r['id']] = (string)($r['country'] ?? ''); } catch (Throwable $e) { }
+    $schools = array_map(fn($s) => ['country' => $cc[(int)$s['id']] ?? '', 'chat' => $cf[(int)$s['id']] ?? null, 'id' => (int)$s['id'], 'name' => $s['name'], 'logo' => $s['logo'] ?? '', 'ns' => isset($s['ns']) ? (int)$s['ns'] : null, 'nt' => isset($s['nt']) ? (int)$s['nt'] : null,
         'plan' => $s['plan'] ?? null, 'expires_at' => $s['expires_at'] ?? null, 'max_students' => isset($s['max_students']) ? (int)$s['max_students'] : null,
         'active' => isset($s['active']) ? (bool)$s['active'] : true, 'notes' => $s['notes'] ?? '',
         'is_solo' => !empty($s['is_solo']), 'mgr_id' => !empty($s['mgr_id']) ? (int)$s['mgr_id'] : null, 'mgr_name' => $s['mgr_name'] ?? null], $schools);
@@ -631,6 +632,7 @@ try {
             if ($id) q('UPDATE schools SET name=?, logo=?, plan=?, expires_at=?, max_students=?, active=?, notes=? WHERE id=?', [$name, $logo, $plan, $exp, $maxs, $act, $notes, $id]);
             else q('INSERT INTO schools (name,logo,plan,expires_at,max_students,active,notes) VALUES (?,?,?,?,?,?,?)', [$name, $logo, $plan, $exp, $maxs, $act, $notes]);
         } else q('UPDATE schools SET name=?, logo=? WHERE id=?', [$name, $logo, $id]);
+        if (array_key_exists('country', $b)) { ensureBilling(); $co = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)$b['country'])); if ($id ?: ($id = (int)db()->lastInsertId())) q('UPDATE schools SET country=? WHERE id=?', [strlen($co) === 2 ? $co : null, $id]); }
         audit('school_save', $name, 'school:' . $id);
         out(['ok' => true]);
     }
@@ -685,6 +687,8 @@ try {
         if ($ins->rowCount() === 0) out(['ok' => true, 'duplicate' => true]);               // نفس الحدث وصل مرتين
         $res = 'ignored'; $offer = (string)($pur['offer']['code'] ?? ''); $map = planCfg()['offers'][$offer] ?? null;
         $sch = $email !== '' ? (int)q("SELECT school_id FROM users WHERE email=? AND school_id IS NOT NULL AND role IN ('school_admin','teacher') ORDER BY (role='school_admin') DESC LIMIT 1", [$email])->fetchColumn() : 0;
+        $sck = (string)($pur['origin']['sck'] ?? ''); $spRow = null;
+        if (preg_match('/^SPN(\d+)$/', $sck, $mm)) { $spRow = q('SELECT * FROM sponsor_pays WHERE id=?', [(int)$mm[1]])->fetch() ?: null; if ($spRow) $sch = (int)$spRow['school_id']; }
         if ($ev === 'PURCHASE_APPROVED' && $map) {
             [$plan, $per] = $map; $int = $per === 'year' ? '1 YEAR' : '1 MONTH';
             $old = $ref !== '' ? q("SELECT * FROM subscriptions WHERE source='hotmart' AND ext_ref=?", [$ref])->fetch() : null;
@@ -698,9 +702,67 @@ try {
         } elseif ($ev === 'SUBSCRIPTION_CANCELLATION') {
             q("UPDATE subscriptions SET note='ألغى المشترك التجديد — يستمر حتى نهاية المدة' WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'canceled';
         }
+        if ($ev === 'PURCHASE_APPROVED' && $spRow && $spRow['status'] === 'started' && !str_starts_with($res, 'no-account') && $res !== 'ignored') { try { sponsorPaid($spRow, $tx, $email); $res .= '+sponsor'; } catch (Throwable $e) { $res .= '+sponsor-err'; } }
         q('UPDATE payment_events SET result=? WHERE provider=? AND event_id=?', [mb_substr($res, 0, 200), 'hotmart', mb_substr($evid, 0, 120)]);
         audit('hotmart_' . strtolower($ev), $res, 'school:' . $sch);
         out(['ok' => true]);
+    }
+    /* ----- كفالة الحلقات ----- */
+    case 'sponsor_list': {   // عام: الحلقات التي تطلب كفالة اشتراكها (دون أي بيانات اتصال)
+        ensureBilling(); if (cfgv('sponsor_enabled') !== '1') out(['enabled' => false, 'items' => []]);
+        $showC = cfgv('sponsor_show_country') === '1'; $pl = planCfg()['plans'];
+        $rows = q("SELECT r.id,r.plan,r.about,r.created_at,s.id sid,s.name,s.country,(SELECT COUNT(*) FROM students t WHERE t.school_id=s.id) ns,(SELECT COUNT(*) FROM halaqat h WHERE h.school_id=s.id AND h.deleted_at IS NULL) nh FROM sponsor_requests r JOIN schools s ON s.id=r.school_id WHERE r.status='open' AND s.active=1 ORDER BY r.id DESC LIMIT 100")->fetchAll();
+        out(['enabled' => true, 'items' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'country' => $showC ? (string)($r['country'] ?? '') : '', 'about' => $r['about'], 'students' => (int)$r['ns'], 'halaqat' => (int)$r['nh'],
+            'plan' => $r['plan'], 'plan_name' => $pl[$r['plan']]['name'] ?? $r['plan'], 'price_month' => $pl[$r['plan']]['price_month'] ?? 0, 'price_year' => $pl[$r['plan']]['price_year'] ?? 0, 'since' => substr((string)$r['created_at'], 0, 10)], $rows), 'currency' => planCfg()['currency'] ?? '$']);
+    }
+    case 'sponsor_start': {   // عام: بيانات الكافل (اختيارية) ثم رابط الدفع
+        ensureBilling(); $b = body(); if (!empty($b['website'])) out(['ok' => true]);
+        if (cfgv('sponsor_enabled') !== '1') fail('الكفالة متوقفة حالياً');
+        $tk = (int)($b['tk'] ?? 0); if ($tk <= 0 || time() - $tk < 2 || time() - $tk > 172800) fail('أعد المحاولة');
+        if ((int)q('SELECT COUNT(*) FROM sponsor_pays WHERE ip=? AND created_at > NOW() - INTERVAL 1 HOUR', [ip()])->fetchColumn() >= 15) fail('محاولات كثيرة، حاول لاحقاً', 429);
+        $r = q("SELECT r.*, s.name sname FROM sponsor_requests r JOIN schools s ON s.id=r.school_id WHERE r.id=? AND r.status='open' AND s.active=1", [(int)($b['req_id'] ?? 0)])->fetch();
+        if (!$r) fail('هذه الحلقة لم تعد متاحة للكفالة', 404);
+        $per = ($b['period'] ?? '') === 'year' ? 'year' : 'month'; $link = planCfg()['pay_links'][$r['plan']][$per] ?? ''; if ($link === '') fail('رابط الدفع غير متاح');
+        $name = str('name', 120); $ph = str('phone', 40); $em = strtolower(str('email', 190)); $note = str('note', 500);
+        if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) fail('البريد الإلكتروني غير صحيح');
+        q('INSERT INTO sponsor_pays (req_id,school_id,donor_name,donor_phone,donor_email,donor_note,plan,period,ip) VALUES (?,?,?,?,?,?,?,?,?)', [$r['id'], $r['school_id'], $name, $ph, $em, $note, $r['plan'], $per, ip()]);
+        $pid = (int)db()->lastInsertId();
+        out(['ok' => true, 'url' => $link . (str_contains($link, '?') ? '&' : '?') . 'sck=SPN' . $pid . ($em !== '' ? '&email=' . rawurlencode($em) : '')]);
+    }
+    case 'sponsor_my': {
+        $u = need('school_admin'); ensureBilling(); $sid = (int)$u['school_id'];
+        $r = q('SELECT plan,about,status FROM sponsor_requests WHERE school_id=?', [$sid])->fetch();
+        out(['req' => $r ?: null, 'country' => (string)q('SELECT country FROM schools WHERE id=?', [$sid])->fetchColumn(), 'enabled' => cfgv('sponsor_enabled') === '1', 'free' => schoolPlanKey($sid) === 'free']);
+    }
+    case 'sponsor_request': {
+        $u = need('school_admin'); ensureBilling(); $b = body(); $sid = (int)$u['school_id'];
+        if (!empty($b['cancel'])) { q('DELETE FROM sponsor_requests WHERE school_id=?', [$sid]); out(['ok' => true]); }
+        if (cfgv('sponsor_enabled') !== '1') fail('الكفالة متوقفة حالياً');
+        if (schoolPlanKey($sid) !== 'free') fail('حلقتك على باقة مدفوعة، لا حاجة لطلب كفالة');
+        $plan = ($b['plan'] ?? '') === 'school' ? 'school' : 'teacher'; $about = str('about', 400); $co = strtoupper(preg_replace('/[^A-Za-z]/', '', (string)($b['country'] ?? ''))); if ($co !== '' && strlen($co) !== 2) fail('اختر الدولة من القائمة');
+        q('UPDATE schools SET country=? WHERE id=?', [$co ?: null, $sid]);
+        $ex = q('SELECT id,status FROM sponsor_requests WHERE school_id=?', [$sid])->fetch();
+        if ($ex) q("UPDATE sponsor_requests SET plan=?, about=?, status=IF(status='funded','funded','pending'), updated_at=NOW() WHERE id=?", [$plan, $about, $ex['id']]);
+        else q('INSERT INTO sponsor_requests (school_id,plan,about) VALUES (?,?,?)', [$sid, $plan, $about]);
+        $sn = (string)q('SELECT name FROM schools WHERE id=?', [$sid])->fetchColumn();
+        notifyAdmins('sponsor', 'طلب كفالة جديد', 'طلب كفالة جديد 🤝', ['الحلقة' => $sn, 'الباقة المطلوبة' => sponsorPlanName($plan), 'الدولة' => $co, 'نبذة' => $about], 'بانتظار اعتمادك من لوحة التحكم ← الاشتراكات والمدفوعات.');
+        audit('sponsor_request', $plan, 'school:' . $sid); out(['ok' => true]);
+    }
+    case 'sponsor_admin': {
+        need('admin'); ensureBilling();
+        $rq = q("SELECT r.id,r.status,r.plan,r.about,r.created_at,s.id school_id,s.name,s.country,s.plan splan FROM sponsor_requests r JOIN schools s ON s.id=r.school_id ORDER BY FIELD(r.status,'pending','open','funded','hidden'), r.id DESC LIMIT 100")->fetchAll();
+        $py = q("SELECT p.id,p.donor_name,p.donor_phone,p.donor_email,p.donor_note,p.plan,p.period,p.status,p.created_at,s.name school FROM sponsor_pays p LEFT JOIN schools s ON s.id=p.school_id ORDER BY p.id DESC LIMIT 60")->fetchAll();
+        out(['requests' => $rq, 'pays' => $py]);
+    }
+    case 'sponsor_set': {
+        need('admin'); ensureBilling(); $b = body(); $st0 = (string)($b['status'] ?? '');
+        if (!in_array($st0, ['open', 'hidden', 'pending', 'delete'], true)) fail('حالة غير صحيحة');
+        if ($st0 === 'delete') q('DELETE FROM sponsor_requests WHERE id=?', [(int)($b['id'] ?? 0)]); else q('UPDATE sponsor_requests SET status=?, updated_at=NOW() WHERE id=?', [$st0, (int)($b['id'] ?? 0)]);
+        audit('sponsor_set', $st0, 'req:' . (int)($b['id'] ?? 0)); out(['ok' => true]);
+    }
+    case 'cron_run': {   // يُستدعى يومياً من cron بمفتاح سري: تذكيرات انتهاء الاشتراك
+        $k = (string)($_GET['k'] ?? ''); $key = setting('cron_key'); if ($key === '' || !hash_equals($key, $k)) fail('غير مصرح', 403);
+        out(['ok' => true] + runSubReminders());
     }
     case 'subs_list': {
         need('admin'); ensureBilling();
@@ -1478,7 +1540,7 @@ try {
         $ttl = max(3, min(30, (int)cfgv('otp_ttl'))); $cool = max(20, min(600, (int)cfgv('otp_cooldown'))); $hl = max(2, min(30, (int)cfgv('otp_hour_limit')));
         if ($ch === 'email') {
             if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('اكتب بريداً إلكترونياً صحيحاً');
-            if (cfgv('login_otp_email') !== '1' || cfgv('smtp_enabled') !== '1') fail('الدخول برمز البريد غير متاح حالياً', 503);
+            if (cfgv('login_otp_email') !== '1' || !mailCfg()['enabled']) fail('الدخول برمز البريد غير متاح حالياً', 503);
             $ident = $email;
         } elseif ($ch === 'wa' || $ch === 'sms') {
             if (strlen($phone) < 8) fail('اكتب رقم جوال صحيحاً');
@@ -1501,7 +1563,7 @@ try {
     case 'email_code': {
         $u = need(); $email = strtolower(str('email', 190));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('اكتب بريداً إلكترونياً صحيحاً');
-        if (cfgv('smtp_enabled') !== '1') fail('إرسال البريد غير مفعّل حالياً', 503);
+        if (!mailCfg()['enabled']) fail('إرسال البريد غير مفعّل حالياً', 503);
         if (q('SELECT 1 FROM users WHERE email=? AND id<>?', [$email, $u['id']])->fetchColumn()) fail('هذا البريد مستخدم لحساب آخر');
         $ttl = max(3, min(30, (int)cfgv('otp_ttl'))); $cool = max(20, min(600, (int)cfgv('otp_cooldown'))); $ident = 'ev:' . $u['id'] . ':' . md5($email);
         $last = q('SELECT created_at FROM otp_codes WHERE email=? ORDER BY id DESC LIMIT 1', [$ident])->fetch();
@@ -1586,7 +1648,7 @@ try {
     /* ----- معلومات عامة قبل الدخول (الشارة، طرق الدخول، التسجيل) ----- */
     case 'site_info':
         out(['brand' => ['name' => cfgv('platform_name'), 'tagline' => cfgv('platform_tagline'), 'logo' => cfgv('platform_logo'), 'waqf' => cfgv('platform_waqf'), 'about' => cfgv('about_text')], 'beta' => ['badge' => cfgv('beta_badge'), 'note' => cfgv('beta_note')], 'reg_open' => cfgv('reg_open') === '1',
-            'methods' => ['password' => cfgv('login_password') === '1', 'email' => cfgv('login_otp_email') === '1' && cfgv('smtp_enabled') === '1',
+            'methods' => ['password' => cfgv('login_password') === '1', 'email' => cfgv('login_otp_email') === '1' && mailCfg()['enabled'],
                 'wa' => cfgv('login_otp_wa') === '1' && cfgv('gw_wa_on') === '1', 'sms' => cfgv('login_otp_sms') === '1' && cfgv('gw_sms_on') === '1']]);
 
     /* ----- تواصل واقتراحات (عام) ----- */
@@ -1598,17 +1660,18 @@ try {
         if ($tk <= 0 || time() - $tk < 3 || time() - $tk > 172800) fail('أعد المحاولة');
         if ((int)q('SELECT COUNT(*) FROM feedback WHERE ip=? AND created_at > NOW() - INTERVAL 1 HOUR', [ip()])->fetchColumn() >= 5) fail('وصلتنا رسائلك، شكراً لك. حاول لاحقاً', 429);
         if ((int)q('SELECT COUNT(*) FROM feedback')->fetchColumn() >= 3000) fail('صندوق الرسائل ممتلئ حالياً', 429);
-        $kind = in_array($b['kind'] ?? '', ['contact', 'suggestion', 'issue', 'praise'], true) ? $b['kind'] : 'contact';
+        $kind = in_array($b['kind'] ?? '', ['contact', 'suggestion', 'issue', 'praise', 'enterprise'], true) ? $b['kind'] : 'contact';
         $name = str('name', 120); $email = strtolower(str('email', 190)); $msg = str('message', 2000);
         if (mb_strlen($msg) < 10) fail('اكتب رسالتك (١٠ أحرف على الأقل)');
+        $org = str('org', 150); $ph = str('phone', 40); if ($org !== '' || $ph !== '') $msg = mb_substr(($org !== '' ? "الجهة: $org\n" : '') . ($ph !== '' ? "الجوال: $ph\n" : '') . "\n" . $msg, 0, 2000);
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('البريد الإلكتروني غير صحيح');
         $u = user(); if ($u) { $name = $name ?: $u['name']; $email = $email ?: strtolower((string)($u['email'] ?? '')); }
         q('INSERT INTO feedback (kind,name,email,message,user_id,ip) VALUES (?,?,?,?,?,?)', [$kind, $name, $email, $msg, $u ? (int)$u['id'] : null, ip()]);
         try {
             $tos = array_values(array_filter(array_map('trim', explode(',', cfgv('contact_email')))));
             if (!$tos) { $a1 = (string)q("SELECT email FROM users WHERE role='admin' AND email IS NOT NULL AND email<>'' ORDER BY id LIMIT 1")->fetchColumn(); if ($a1 !== '') $tos = [$a1]; }
-            if ($tos && cfgv('smtp_enabled') === '1') {
-                $kl = ['contact' => 'رسالة تواصل', 'suggestion' => 'اقتراح', 'issue' => 'مشكلة', 'praise' => 'رأي / شكر'][$kind];
+            if ($tos && mailCfg()['enabled']) {
+                $kl = ['contact' => 'رسالة تواصل', 'suggestion' => 'اقتراح', 'issue' => 'مشكلة', 'praise' => 'رأي / شكر', 'enterprise' => 'طلب باقة مؤسسات'][$kind];
                 $inner = '<p style="margin:0 0 10px"><b>' . h($kl) . '</b></p><p style="margin:0 0 6px">من: ' . h($name ?: 'بدون اسم') . ($email ? ' (' . h($email) . ')' : '') . '</p><div style="background:#f4f8f5;border-radius:10px;padding:12px;white-space:pre-wrap">' . h($msg) . '</div>';
                 foreach (array_slice($tos, 0, 5) as $to) { try { smtpSend($to, '@@PN@@ — ' . $kl . ' جديدة', mailLayout('رسالة جديدة', $inner), $kl . "\nمن: " . $name . ' ' . $email . "\n\n" . $msg . mailPlainFoot(), 'mail'); } catch (Throwable $e2) { } }
             }
@@ -1648,7 +1711,7 @@ try {
         need('admin'); $g = fn(array $ks) => array_combine($ks, array_map('cfgv', $ks));
         $gw = fn($c) => ['on' => cfgv("gw_{$c}_on") === '1', 'url' => cfgv("gw_{$c}_url"), 'method' => cfgv("gw_{$c}_method"), 'body' => cfgv("gw_{$c}_body"), 'has_headers' => decSecret(cfgv("gw_{$c}_headers")) !== ''];
         out(['billing' => ['hottok_set' => setting('hotmart_hottok') !== '', 'hint' => setting('hotmart_hint')], 'auth' => $g(['reg_open', 'login_password', 'login_otp_email', 'login_otp_wa', 'login_otp_sms', 'otp_ttl', 'otp_max_attempts', 'otp_cooldown', 'otp_hour_limit', 'otp_message', 'phone_cc']),
-            'platform' => $g(['platform_name', 'platform_tagline', 'platform_waqf', 'about_text', 'contact_email', 'platform_logo', 'beta_badge', 'beta_note', 'week_start', 'announce_on', 'announce_title', 'announce_text', 'announce_audience']), 'wa' => $gw('wa'), 'sms' => $gw('sms')]);
+            'sponsor' => $g(['sponsor_enabled', 'sponsor_show_country']), 'platform' => $g(['platform_name', 'platform_tagline', 'platform_waqf', 'about_text', 'contact_email', 'platform_logo', 'beta_badge', 'beta_note', 'week_start', 'announce_on', 'announce_title', 'announce_text', 'announce_audience']), 'wa' => $gw('wa'), 'sms' => $gw('sms')]);
     }
     case 'settings_save': {
         need('admin'); $b = body(); $grp = (string)($b['group'] ?? ''); $v = is_array($b['values'] ?? null) ? $b['values'] : [];
@@ -1670,6 +1733,8 @@ try {
             if ($logo !== 'keep') $set['platform_logo'] = $logo;
             $set += ['beta_badge' => $txt('beta_badge', 80), 'beta_note' => $txt('beta_note', 400), 'week_start' => $int('week_start', 0, 6, 6),
                 'announce_on' => $bool('announce_on'), 'announce_title' => $txt('announce_title', 100), 'announce_text' => $txt('announce_text', 600), 'announce_audience' => $aud];
+        } elseif ($grp === 'sponsor') {
+            $set = ['sponsor_enabled' => $bool('sponsor_enabled'), 'sponsor_show_country' => $bool('sponsor_show_country')];
         } elseif ($grp === 'wa' || $grp === 'sms') {
             $m = strtoupper($v['method'] ?? 'POST') === 'GET' ? 'GET' : 'POST'; $url = $txt('url', 500);
             if ($url !== '' && !preg_match('#^https?://[^\s]+$#i', $url)) fail('رابط البوابة غير صحيح');

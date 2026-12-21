@@ -486,6 +486,7 @@ function viewHome() {
     <div class="stat blue"><b>${wk.r}</b><span>آيات مراجعة الأسبوع</span></div>
     <div class="stat"><b>${num(inRange(a, b).reduce((x, r) => x + rPages(r), 0))}</b><span>صفحات الأسبوع</span></div>
   </div>
+  ${typeof subSoonBanner === 'function' ? subSoonBanner() : ''}
   <div class="bgrid" style="margin-bottom:12px">${(db.me.role === 'school_admin' && typeof subLoad === 'function' && (subLoad(), SUB.d && SUB.d.plan === 'free')) ? '<button class="btn" data-act="upgrade">⭐ ترقية الباقة</button>' : ''}<button class="btn ghost" data-act="nav" data-id="stats">📊 الإحصائيات</button><button class="btn ghost" data-act="nav" data-id="attendance">✅ التحضير</button><button class="btn ghost" data-act="nav" data-id="attreports">🗂 الكشوف</button><button class="btn ghost" data-act="open-monthly">📑 الشهري</button><button class="btn ghost" data-act="feedback">💡 اقتراح</button></div>
   ${new Date().getDate() <= 7 ? `<div class="card" data-act="open-monthly" style="cursor:pointer;border:1.5px solid var(--gold)"><h3>📑 كشف شهر ${monthRange(-1).label} جاهز <span class="more">عرض ›</span></h3></div>` : ''}
   ${un ? `<div class="card" data-act="nav" data-id="messages" style="cursor:pointer"><h3>💬 لديك ${un} رسالة جديدة <span class="more">عرض ›</span></h3></div>` : ''}
@@ -941,6 +942,7 @@ function schoolForm(s) {
   <form id="schform" class="gap" data-id="${s ? s.id : ''}">
     <div class="logo-pick"><img class="logo" id="schprev" src="${esc(st.tmpLogo) || 'icon.svg'}"><div style="flex:1"><label class="f">شعار المدرسة</label><input type="file" id="schlogo" accept="image/*" style="padding:8px"></div></div>
     <div><label class="f">اسم المدرسة / الحلقة</label><input name="name" required value="${esc(s?.name)}"></div>
+    <div><label class="f">الدولة <span class="hint">(اختياري)</span></label><select name="country">${ccOptions(s?.country || '')}</select></div>
     ${adm ? `<input type="hidden" name="plan" value="${s?.plan || 'free'}"><input type="hidden" name="exp" value="${esc(s?.expires_at || '')}">
       <div><label class="f">أقصى عدد طلاب <span class="hint">(فارغ = بلا حد)</span></label><input type="number" name="maxs" min="0" inputmode="numeric" value="${s?.max_students || ''}"></div>
       <label class="row" style="gap:8px"><input type="checkbox" name="sactive" style="width:auto;flex:none" ${s && s.active === false ? '' : 'checked'}> الحلقة مفعّلة <small class="hint">(إيقافها يمنع دخول كل من فيها)</small></label>
@@ -1305,7 +1307,7 @@ document.addEventListener('submit', run(async e => {
     return;
   }
   if (f.id === 'schform') {
-    await api('school_save', { id: +f.dataset.id || 0, name: f.name.value, logo: st.tmpLogo || '',
+    await api('school_save', { id: +f.dataset.id || 0, name: f.name.value, logo: st.tmpLogo || '', country: f.country ? f.country.value : '',
       ...(f.plan ? { plan: f.plan.value, expires_at: f.exp.value || null, max_students: +f.maxs.value || 0, active: f.sactive.checked, notes: f.snotes.value } : {}) });
     await refresh(); closeModal(); render(); toast('تم الحفظ ✔'); return;
   }
