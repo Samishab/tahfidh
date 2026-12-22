@@ -700,7 +700,8 @@ try {
             [$plan, $per] = $map; $int = periodInterval($per);
             $old = $ref !== '' ? q("SELECT * FROM subscriptions WHERE source='hotmart' AND ext_ref=?", [$ref])->fetch() : null;
             if ($old) { q("UPDATE subscriptions SET plan=?, period=?, status='active', grace_until=NULL, ends_at=DATE_ADD(GREATEST(COALESCE(ends_at,CURDATE()),CURDATE()), INTERVAL $int) WHERE id=?", [$plan, $per, $old['id']]); $res = 'renewed'; }
-            elseif ($sch) { q("INSERT INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,buyer_email) VALUES (?,?,?,'active',CURDATE(),DATE_ADD(CURDATE(), INTERVAL $int),'hotmart',?,?)", [$sch, $plan, $per, $ref ?: $evid, $email]); $res = 'activated' . affCommission($sch, $plan, $per, $tx !== '' ? $tx : $evid, $email); }
+            elseif ($sch) { $cur = (string)q("SELECT MAX(ends_at) FROM subscriptions WHERE school_id=? AND status IN ('active','grace') AND ends_at>=CURDATE()", [$sch])->fetchColumn(); $stx = preg_match('/^\d{4}-\d{2}-\d{2}$/', $cur) ? "DATE_ADD('$cur', INTERVAL 1 DAY)" : 'CURDATE()';   // اشتراك قائم: يبدأ الجديد بعد انتهائه
+                q("INSERT INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,buyer_email) VALUES (?,?,?,'active',$stx,DATE_ADD($stx, INTERVAL $int),'hotmart',?,?)", [$sch, $plan, $per, $ref ?: $evid, $email]); $res = 'activated' . affCommission($sch, $plan, $per, $tx !== '' ? $tx : $evid, $email); }
             else $res = 'no-account:' . $email;
         } elseif ($ev === 'PURCHASE_DELAYED') {
             q("UPDATE subscriptions SET status='grace', grace_until=DATE_ADD(CURDATE(), INTERVAL " . (int)planCfg()['grace_days_failed_payment'] . " DAY) WHERE source='hotmart' AND ext_ref=? AND status='active'", [$ref]); $res = 'grace';
@@ -722,7 +723,7 @@ try {
         $showC = cfgv('sponsor_show_country') === '1'; $pl = planCfg()['plans'];
         $rows = q("SELECT r.id,r.plan,r.about,r.created_at,s.id sid,s.name,s.country,(SELECT COUNT(*) FROM students t WHERE t.school_id=s.id) ns,(SELECT COUNT(*) FROM halaqat h WHERE h.school_id=s.id AND h.deleted_at IS NULL) nh FROM sponsor_requests r JOIN schools s ON s.id=r.school_id WHERE r.status='open' AND s.active=1 ORDER BY r.id DESC LIMIT 100")->fetchAll();
         out(['enabled' => true, 'items' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'country' => $showC ? (string)($r['country'] ?? '') : '', 'about' => $r['about'], 'students' => (int)$r['ns'], 'halaqat' => (int)$r['nh'],
-            'plan' => $r['plan'], 'plan_name' => $pl[$r['plan']]['name'] ?? $r['plan'], 'price_month' => $pl[$r['plan']]['price_month'] ?? 0, 'price_year' => $pl[$r['plan']]['price_year'] ?? 0, 'since' => substr((string)$r['created_at'], 0, 10)], $rows), 'currency' => planCfg()['currency'] ?? '$']);
+            'cur_plan' => (function ($sid) use ($pl) { $s = schoolSub((int)$sid); return $s ? ['name' => $pl[$s['plan']]['name'] ?? $s['plan'], 'ends' => (string)($s['ends_at'] ?? '')] : null; })($r['sid']), 'plan' => $r['plan'], 'plan_name' => $pl[$r['plan']]['name'] ?? $r['plan'], 'price_month' => $pl[$r['plan']]['price_month'] ?? 0, 'price_year' => $pl[$r['plan']]['price_year'] ?? 0, 'since' => substr((string)$r['created_at'], 0, 10)], $rows), 'currency' => planCfg()['currency'] ?? '$']);
     }
     case 'sponsor_start': {   // عام: بيانات الكافل (اختيارية) ثم رابط الدفع
         ensureBilling(); $b = body(); if (!empty($b['website'])) out(['ok' => true]);
