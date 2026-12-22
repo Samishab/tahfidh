@@ -31,7 +31,7 @@ function upgradeNudge() {   // زر عائم يظهر لحظات عند بلوغ
 const blank = () => ({ me: null, app: null, school: null, schools: [], users: [], students: [], records: [], messages: [], reads: {}, dm: [], dm_reads: {}, contacts: { groups: [], users: {} }, requests: [], certs: [], enrollments: [] });
 let db = blank();
 let WS = 6;                                                                  // أول يوم في الأسبوع (من إعدادات المنصة)
-const refresh = async () => { db = Object.assign(blank(), await api('bootstrap', null, st.fs ? '&school=' + encodeURIComponent(st.fs) : '')); if (db.app) WS = db.app.week_start; await autoRef(); };
+const refresh = async () => { db = Object.assign(blank(), await api('bootstrap', null, st.fs ? '&school=' + encodeURIComponent(st.fs) : '')); if (db.app) WS = db.app.week_start; if (db.me) api('notif_list').then(r => setBell(r.unread)).catch(() => { }); await autoRef(); };
 async function autoRef() {   // رمز إحالة جاء من رابط ?ref= ويُربط مرة واحدة بمدرسة مديرها لم يربط رمزاً بعد
   try { const c = localStorage.getItem('tahfidh_ref'); if (!c || !db.me || db.me.role !== 'school_admin') return; localStorage.removeItem('tahfidh_ref'); await api('ref_apply', { code: c }); } catch { }
 }
@@ -388,6 +388,7 @@ function renderSignup() {
       <div><label class="f">البريد الإلكتروني <span class="hint">(اسم الدخول، وعليه يصلك رمز الدخول)</span></label><input name="email" type="email" required ${st.pend ? 'readonly value="' + esc(st.pend.email) + '"' : ''} inputmode="email" autocapitalize="off" autocomplete="email" placeholder="name@example.com"></div>
       <div><label class="f">رقم الجوال <span class="hint">(اختياري)</span></label><input name="phone" type="tel" inputmode="tel" placeholder="رقم الجوال"></div>
       <div id="su_sname"><label class="f" id="su_snl">اسم الحلقة <span class="hint">(اختياري)</span></label><input name="sname" maxlength="120" placeholder="مثال: حلقة الشيخ ..."></div>
+      ${st.spOn ? `<div class="info" style="text-align:start"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="sp_want" checked style="width:auto"> 🤝 أرغب أن يكفل أحدٌ اشتراك حلقتي في المنصة</label><div class="hint" style="margin:6px 0">الكفالة تغطي الاشتراك فقط، وتظهر حلقتك للكافلين بعد موافقة الإدارة (بدون بريدك أو جوالك).</div><select name="sp_plan"><option value="teacher">باقة المعلم</option><option value="school">باقة المدرسة / الجمعية</option></select><textarea name="sp_about" rows="2" maxlength="400" placeholder="نبذة قصيرة عن حلقتك وحاجتك (اختياري)" style="margin-top:6px"></textarea></div>` : ''}
       <div><label class="f">كلمة المرور (٦ أحرف على الأقل)</label><input name="pw" type="password" minlength="6" required autocomplete="new-password"></div>
       <div><label class="f">تأكيد كلمة المرور</label><input name="pw2" type="password" minlength="6" required autocomplete="new-password"></div>
       <input class="hp" name="hpx" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -440,6 +441,7 @@ function shell(body) {
   <header class="hdr">
     ${waqfTop()}
     <div class="hdr-row">${logoImg()}<div class="grow"><h1>${esc(brand().name)}</h1><small>${esc(db.me.name)} • ${roleLabel(db.me)}</small></div>
+      <button class="hbtn bellbtn" data-act="bell" title="الإشعارات" aria-label="الإشعارات">🔔<em class="bellb" ${st.nfc ? '' : 'hidden'}>${st.nfc > 99 ? '99+' : st.nfc || ''}</em></button>
       <button class="hbtn" data-act="nav" data-id="search" title="بحث">🔍</button>
       <button class="hbtn" data-act="lang" title="Language" aria-label="Language" style="font-size:13px;font-weight:700">${EN_UI ? 'ع' : 'EN'}</button>
       <button class="hbtn xbtn" data-act="logout" title="تسجيل الخروج" aria-label="تسجيل الخروج">${ICON_EXIT}<span>خروج</span></button>
@@ -940,7 +942,7 @@ function requestModal(r) {
   const ic = { parent: '👪', teacher: '👨‍🏫', school: '🏫', solo: '🧑‍🏫' }[r.role], own = r.role === 'school' || r.role === 'solo';
   modal(`<h2>${ic} طلب تسجيل ${r.role === 'school' ? 'مدرسة' : ROLE_AR[r.role]}</h2>
   <div class="creds"><div><small>الاسم</small><b>${esc(r.name)}</b></div><div><small>${r.email ? 'البريد الإلكتروني (اسم الدخول)' : 'رقم الجوال (اسم الدخول)'}</small><b dir="ltr">${esc(r.email || r.username)}</b></div>${r.phone ? `<div><small>الجوال</small><b dir="ltr">${esc(r.phone)}</b></div>` : ''}
-    <div><small>${r.role === 'school' ? 'اسم المدرسة المطلوبة' : own ? 'اسم الحلقة' : 'المدرسة'}</small><b>${esc(own ? (r.school_name || 'حلقة ' + r.name) : schoolName(r.school_id)) || '—'}</b></div>${r.children ? `<div><small>الأبناء حسب كتابته</small><b>${esc(r.children)}</b></div>` : ''}</div>
+    ${r.sp_plan ? `<div><small>🤝 كفالة</small><b>يطلب كفالة ${r.sp_plan === 'school' ? 'باقة المدرسة' : 'باقة المعلم'}${r.sp_about ? ' — ' + esc(r.sp_about) : ''}</b></div>` : ''}<div><small>${r.role === 'school' ? 'اسم المدرسة المطلوبة' : own ? 'اسم الحلقة' : 'المدرسة'}</small><b>${esc(own ? (r.school_name || 'حلقة ' + r.name) : schoolName(r.school_id)) || '—'}</b></div>${r.children ? `<div><small>الأبناء حسب كتابته</small><b>${esc(r.children)}</b></div>` : ''}</div>
   ${r.role === 'parent' ? `<label class="f">اربطه بأبنائه (اختر من طلاب المدرسة)</label>${kids.length ? `<div class="checks">${kids.map(x => `<label><input type="checkbox" name="rs" value="${x.id}"> ${esc(x.name)}</label>`).join('')}</div>` : '<p class="hint">لا يوجد طلاب بعد — يمكنك الموافقة وربطه لاحقاً من نموذج الطالب.</p>'}`
     : r.role === 'school' ? '<p class="hint">عند الموافقة تُنشأ المدرسة ويصبح صاحب الطلب مديرها، يدير معلميها وطلابها وأولياء أمرها.</p>'
     : r.role === 'solo' ? '<p class="hint">عند الموافقة تُنشأ له حلقة مستقلة (مدرسة قائمة بذاتها) يديرها بنفسه معلماً ومديراً، ويضيف طلابه وأولياء أمرهم.</p>'
@@ -1169,6 +1171,18 @@ const acts = {
   'req-reject': async id => { if (!confirmDel('رفض هذا الطلب وحذفه؟')) return; await api('request_reject', { id: +id }); await refresh(); closeModal(); render(); toast('تم رفض الطلب'); },
   /* الإدارة */
   mtab: id => { st.mt = id; render(); },
+  bell: async () => { try { await nfReload(); } catch { } },
+  'nf-readall': async () => { await api('notif_read', {}); await nfReload(); },
+  'nf-clear': async () => { await api('notif_del', { all: 1 }); await nfReload(); },
+  'nf-del': async id => { await api('notif_del', { id: +id }); await nfReload(); },
+  'nf-open': async (id, el) => {
+    const link = (el && el.dataset && el.dataset.link) || '';
+    try { await api('notif_read', { id: +id }); } catch { }
+    closeModal();
+    if (link === 'sub') { acts.nav('manage'); acts['set-open']('mysub'); }
+    else if (['requests', 'inbox', 'subs'].includes(link)) { acts.nav('manage'); st.mt = link; render(); }
+    try { const r = await api('notif_list'); setBell(r.unread); } catch { }
+  },
   'np-add': () => { const b = $('#np_box'); if (b.querySelectorAll('.np_row').length >= 4) return toast('الحد 4 أولياء أمور في المرة'); const d = document.createElement('div'); d.className = 'np_row gap'; d.innerHTML = '<input name="np_name" placeholder="اسم ولي الأمر"><input name="np_email" type="email" inputmode="email" autocapitalize="off" placeholder="البريد الإلكتروني (اختياري)"><input name="np_phone" type="tel" placeholder="الجوال (إن لم يكن بريد)">'; b.insertBefore(d, b.lastElementChild); },
   'add-school': () => schoolForm(),
   'edit-school': id => schoolForm(db.schools.find(s => s.id === +id)),
@@ -1273,7 +1287,7 @@ document.addEventListener('submit', run(async e => {
   if (f.id === 'signupform') {
     if (f.pw.value !== f.pw2.value) return toast('كلمتا المرور غير متطابقتين');
     await api('signup_request', { role: f.role.value, name: f.name.value, email: f.email.value, phone: f.phone.value, password: f.pw.value,
-      school_name: f.sname.value, website: f.hpx.value, tk: st.tk, pk: st.pend ? st.pk : '' });
+      school_name: f.sname.value, website: f.hpx.value, tk: st.tk, sp_want: !!(f.sp_want && f.sp_want.checked), sp_plan: f.sp_plan ? f.sp_plan.value : '', sp_about: f.sp_about ? f.sp_about.value : '', pk: st.pend ? st.pk : '' });
     st.signupDone = true; render(); return;
   }
   if (f.id === 'certform') {
@@ -1359,11 +1373,27 @@ document.addEventListener('change', run(async e => {
 }));
 
 /* ---------- تنبيه الرسائل الجديدة ---------- */
+function setBell(n) {
+  st.nfc = n; const e = document.querySelector('.bellb'); if (!e) return;
+  e.textContent = n > 99 ? '99+' : n || ''; e.hidden = !n;
+}
+const NF_IC = { signup: '📝', contact: '✉️', sponsor: '🤝', sub: '💳' };
+function nfModal(r) {
+  const it = r.items;
+  modal(`<h2>🔔 الإشعارات${r.unread ? ' (' + r.unread + ')' : ''}</h2>
+  ${it.length ? `<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn light sm" data-act="nf-readall">✔ تعليم الكل كمقروء</button><button class="btn light sm" data-act="nf-clear">🗑 مسح الكل</button></div>
+  <div class="list" style="max-height:60vh;overflow:auto">${it.map(n => `<div class="item" data-act="nf-open" data-id="${n.id}" data-link="${esc(n.link)}" style="${n.read ? 'opacity:.6' : 'border-inline-start:3px solid var(--gold)'}">
+    <div class="avatar">${NF_IC[n.kind] || '🔔'}</div><div class="t"><b>${esc(n.title)}</b><small>${esc(n.body)}${n.body ? ' • ' : ''}${fmtT(n.at)}</small></div>
+    <button class="btn light sm auto" data-act="nf-del" data-id="${n.id}" title="حذف" aria-label="حذف">✕</button></div>`).join('')}</div>` : empty('🔕', 'لا توجد إشعارات')}
+  <button class="btn light block" style="margin-top:10px" data-act="close">إغلاق</button>`);
+}
+async function nfReload() { const r = await api('notif_list'); setBell(r.unread); nfModal(r); }
 async function pollOnce() {
   if (!db.me || document.hidden) return;
   try {
     const dmSince = db.dm.reduce((m, x) => Math.max(m, x.id), 0);
     const r = await api('poll', null, '&dm_since=' + dmSince);
+    if (typeof r.nfc === 'number') { if (r.nfc > (st.nfc || 0) && st.nfc !== undefined) toast('🔔 إشعار جديد'); setBell(r.nfc); }
     if (r.role !== db.me.role || !!r.solo !== !!db.me.solo) { await refresh(); st.mt = 'requests'; render(); toast('تم تحديث صلاحياتك'); return; }
     if (isMgr() && r.pending !== db.requests.length) { await refresh(); updateTabbar(); if (st.view === 'manage') render(); else toast('📝 طلب تسجيل جديد'); return; }
     if (!r.dm || !r.dm.length) return;
@@ -1388,6 +1418,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) naviga
   }
   try { await refresh(); if (db.me) restoreNav(); } catch { }
   // روابط «ابدأ مجاناً» من الموقع: /app/?signup=1 → فورم طلب التسجيل مباشرة (لغير المسجّلين)
+  if (new URLSearchParams(location.search).get('sp')) st.spOn = true;
   const pk0 = new URLSearchParams(location.search).get('pk');
   if (!db.me && pk0 && /^[a-f0-9]{32}$/.test(pk0)) { try { const pi = await api('pending_info', null, '&pk=' + pk0); if (pi.ok) { st.pend = pi; st.pk = pk0; } } catch { } }
   if (!db.me && (st.pend || new URLSearchParams(location.search).get('signup')) && (st.pend || !st.site || st.site.reg_open !== false)) {

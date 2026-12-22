@@ -383,7 +383,7 @@ function bootstrap(array $u): array {
     foreach ($ct as $g) $pids = array_merge($pids, $g['ids']);
     $res['contacts'] = ['groups' => $ct, 'users' => (object)dmInfo($pids, $u)]; $res['dm'] = $dm; $res['dm_reads'] = (object)$dmr;
     $reqOut = fn($r) => ['id' => (int)$r['id'], 'role' => $r['role'], 'name' => $r['name'], 'username' => $r['username'],
-        'school_id' => $r['school_id'] ? (int)$r['school_id'] : null, 'school_name' => $r['school_name'] ?? '', 'children' => $r['children'] ?? '', 'at' => iso($r['created_at'])];
+        'school_id' => $r['school_id'] ? (int)$r['school_id'] : null, 'school_name' => $r['school_name'] ?? '', 'children' => $r['children'] ?? '', 'sp_plan' => $r['sp_plan'] ?? '', 'sp_about' => $r['sp_about'] ?? '', 'at' => iso($r['created_at'])];
     if ($u['role'] === 'admin') {
         $res['users'] = array_map('userOut', $fs ? q("SELECT * FROM users WHERE school_id=? OR role='admin' ORDER BY role, name", [$fs])->fetchAll() : q('SELECT * FROM users ORDER BY role, name')->fetchAll());
         $res['requests'] = array_map($reqOut, q('SELECT * FROM signup_requests ORDER BY id')->fetchAll());
@@ -622,6 +622,7 @@ try {
         elseif (in_array($u['role'], ['teacher', 'school_admin'], true) && $u['school_id']) { $w = "($w OR (m.student_id=0 AND m.school_id=?))"; $p[] = (int)$u['school_id']; }
         $dmSince = (int)($_GET['dm_since'] ?? 0);
         out(['dm' => array_map('dmOut', q('SELECT * FROM dm WHERE id>? AND (a=? OR b=?) ORDER BY id LIMIT 200', [$dmSince, $u['id'], $u['id']])->fetchAll()), 'role' => $u['role'], 'solo' => (bool)($u['solo'] ?? 0), 'messages' => array_map('msgOut', q(MSG_SQL . " WHERE m.id>? AND $w" . msgVis($u) . " ORDER BY m.id LIMIT 200", [$since, ...$p])->fetchAll()),
+            'nfc' => (function () use ($u) { try { ensureBilling(); return (int)q('SELECT COUNT(*) FROM notifs WHERE user_id=? AND read_at IS NULL', [$u['id']])->fetchColumn(); } catch (Throwable $e) { return 0; } })(),
             'pending' => $u['role'] === 'admin' ? (int)q('SELECT COUNT(*) FROM signup_requests')->fetchColumn()
                 : ($u['role'] === 'school_admin' ? (int)q("SELECT COUNT(*) FROM signup_requests WHERE school_id=? AND role IN ('parent','teacher')", [$u['school_id']])->fetchColumn() : 0)]);
     }
@@ -709,6 +710,7 @@ try {
             q("UPDATE subscriptions SET note='ألغى المشترك التجديد — يستمر حتى نهاية المدة' WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'canceled';
         }
         if ($ev === 'PURCHASE_APPROVED' && $spRow && $spRow['status'] === 'started' && !str_starts_with($res, 'no-account') && $res !== 'ignored') { try { sponsorPaid($spRow, $tx, $email); $res .= '+sponsor'; } catch (Throwable $e) { $res .= '+sponsor-err'; } }
+        if ($ev === 'PURCHASE_APPROVED' && $sch && (str_starts_with($res, 'activated') || str_starts_with($res, 'renewed'))) notifSchool((int)$sch, 'sub', 'تم تفعيل اشتراكك ✅', $map ? sponsorPlanName($map[0]) . ' — ' . periodName($map[1]) : '', 'sub');
         if ($ev === 'PURCHASE_APPROVED' && $email !== '' && $map) { try { $pk = str_starts_with($res, 'no-account') ? pendingCreate($email, $map[0], $map[1], $ref ?: $evid, $tx) : ''; buyerMail($email, $res, $map[0], $map[1], $pk); } catch (Throwable $e) { } }
         q('UPDATE payment_events SET result=? WHERE provider=? AND event_id=?', [mb_substr($res, 0, 200), 'hotmart', mb_substr($evid, 0, 120)]);
         audit('hotmart_' . strtolower($ev), $res, 'school:' . $sch);
@@ -1485,6 +1487,22 @@ try {
         if (cfgv('reg_open') !== '1') fail('التسجيل الجديد متوقف حالياً', 403);
         out(['tk' => time()]);
 
+    case 'notif_list': {
+        $u = need(); ensureBilling();
+        $rows = q('SELECT id,kind,title,body,link,created_at,read_at FROM notifs WHERE user_id=? ORDER BY id DESC LIMIT 60', [$u['id']])->fetchAll();
+        out(['items' => array_map(fn($r) => ['id' => (int)$r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'body' => $r['body'], 'link' => $r['link'], 'at' => $r['created_at'], 'read' => $r['read_at'] !== null], $rows),
+            'unread' => (int)q('SELECT COUNT(*) FROM notifs WHERE user_id=? AND read_at IS NULL', [$u['id']])->fetchColumn()]);
+    }
+    case 'notif_read': {
+        $u = need(); ensureBilling(); $id = (int)(body()['id'] ?? 0);
+        if ($id) q('UPDATE notifs SET read_at=NOW() WHERE id=? AND user_id=? AND read_at IS NULL', [$id, $u['id']]); else q('UPDATE notifs SET read_at=NOW() WHERE user_id=? AND read_at IS NULL', [$u['id']]);
+        out(['ok' => true]);
+    }
+    case 'notif_del': {
+        $u = need(); ensureBilling(); $b = body(); $id = (int)($b['id'] ?? 0);
+        if ($id) q('DELETE FROM notifs WHERE id=? AND user_id=?', [$id, $u['id']]); elseif (!empty($b['all'])) q('DELETE FROM notifs WHERE user_id=?', [$u['id']]);
+        out(['ok' => true]);
+    }
     case 'pending_info': {   // عام: بيانات الرابط الخاص بمشترٍ دفع قبل التسجيل
         ensureBilling(); $pk = preg_replace('/[^a-f0-9]/', '', (string)($_GET['pk'] ?? ''));
         $p = strlen($pk) === 32 ? q('SELECT email,plan,period FROM pending_subs WHERE pk=? AND claimed_school IS NULL', [$pk])->fetch() : null;
@@ -1524,8 +1542,10 @@ try {
                 out(['ok' => true, 'auto' => true]);
             }
         }
-        q('INSERT INTO signup_requests (role,name,username,email,phone,pass_hash,school_id,school_name,children,ip) VALUES (?,?,?,?,?,?,?,?,?,?)',
-            [$role, $name, $un, $email, $phone, password_hash($pw, PASSWORD_DEFAULT), $school, $sname, $children, ip()]);
+        ensureBilling(); $spp = !empty($b['sp_want']) && cfgv('sponsor_enabled') === '1' ? (($b['sp_plan'] ?? '') === 'school' ? 'school' : 'teacher') : null; $spa = $spp ? str('sp_about', 400) : null;
+        q('INSERT INTO signup_requests (role,name,username,email,phone,pass_hash,school_id,school_name,children,ip,sp_plan,sp_about) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$role, $name, $un, $email, $phone, password_hash($pw, PASSWORD_DEFAULT), $school, $sname, $children, ip(), $spp, $spa]);
+        notifRole('admin', 'signup', 'طلب تسجيل جديد' . ($spp ? ' 🤝 يطلب كفالة' : ''), $name . ' — ' . ($role === 'school' ? 'مدرسة' : 'معلم مستقل'), 'requests');
         out(['ok' => true]);
     }
     case 'request_approve': {
@@ -1549,6 +1569,7 @@ try {
             foreach ($sids as $sid) if (q('SELECT 1 FROM students WHERE id=? AND school_id=?', [$sid, $school])->fetchColumn()) q('INSERT IGNORE INTO parent_student (parent_id,student_id) VALUES (?,?)', [$uid, $sid]);
         }
         if (($role === 'school_admin') && !empty($rq['email'])) { ensureBilling(); foreach (q('SELECT * FROM pending_subs WHERE email=? AND claimed_school IS NULL', [$rq['email']])->fetchAll() as $pp) { pendingApply($pp, (int)$school); break; } }
+        if (!empty($rq['sp_plan']) && ($rq['role'] === 'school' || $rq['role'] === 'solo') && $school) { ensureBilling(); q("INSERT INTO sponsor_requests (school_id,plan,about,status) VALUES (?,?,?,'open') ON DUPLICATE KEY UPDATE plan=VALUES(plan), about=VALUES(about), status='open'", [(int)$school, $rq['sp_plan'], (string)$rq['sp_about']]); }
         q('DELETE FROM signup_requests WHERE id=?', [$id]);
         audit('request_approve', $rq['username'], 'request:' . $id);
         if (!empty($rq['email'])) sendApprovedMail($rq['email'], $rq['name'], $rq['role'] === 'solo' ? 'معلم مستقل' : ($rq['role'] === 'school' ? 'مدرسة' : 'حساب جديد'));
@@ -1696,6 +1717,7 @@ try {
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('البريد الإلكتروني غير صحيح');
         $u = user(); if ($u) { $name = $name ?: $u['name']; $email = $email ?: strtolower((string)($u['email'] ?? '')); }
         q('INSERT INTO feedback (kind,name,email,message,user_id,ip) VALUES (?,?,?,?,?,?)', [$kind, $name, $email, $msg, $u ? (int)$u['id'] : null, ip()]);
+        notifRole('admin', 'contact', 'رسالة جديدة' . ($name !== '' ? ' من ' . $name : ''), mb_substr($msg, 0, 120), 'inbox');
         try {
             $tos = array_values(array_filter(array_map('trim', explode(',', cfgv('contact_email')))));
             if (!$tos) { $a1 = (string)q("SELECT email FROM users WHERE role='admin' AND email IS NOT NULL AND email<>'' ORDER BY id LIMIT 1")->fetchColumn(); if ($a1 !== '') $tos = [$a1]; }

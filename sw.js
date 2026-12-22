@@ -1,4 +1,4 @@
-const CACHE = 'tahfidh-v144';
+const CACHE = 'tahfidh-v146';
 const ASSETS = ['app/index.html', 'style.css', 'quran.js', 'app.js', 'report.js', 'extras.js', 'ccodes.js', 'i18n.js', 'i18n-en.js', 'admin.js', 'ijaza.js', 'settings.js', 'attendance.js', 'icon.svg', 'manifest.json'];
 
 self.addEventListener('install', e => {

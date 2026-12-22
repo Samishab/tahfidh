@@ -1113,5 +1113,18 @@
  "💳 اشتراك": "💳 Subscription",
  "⏳ ينتهي اشتراك «{}» اليوم": "⏳ Your “{}” subscription ends today",
  "⏳ ينتهي اشتراك «{}» خلال {} أيام": "⏳ Your “{}” subscription ends in {} days",
- "⏳ ينتهي اشتراك «{}» خلال {} يوم": "⏳ Your “{}” subscription ends in {} day"
+ "⏳ ينتهي اشتراك «{}» خلال {} يوم": "⏳ Your “{}” subscription ends in {} day",
+ "الإشعارات": "Notifications",
+ "🔔 الإشعارات": "🔔 Notifications",
+ "✔ تعليم الكل كمقروء": "✔ Mark all as read",
+ "🗑 مسح الكل": "🗑 Clear all",
+ "لا توجد إشعارات": "No notifications",
+ "🔔 إشعار جديد": "🔔 New notification",
+ "طلب تسجيل جديد": "New registration request",
+ "رسالة جديدة": "New message",
+ "تمت كفالة اشتراك حلقتكم 🤝": "Your halaqa's subscription was sponsored 🤝",
+ "تم تفعيل اشتراكك ✅": "Your subscription is active ✅",
+ "يقترب موعد انتهاء اشتراكك": "Your subscription is about to end",
+ "ينتهي اشتراكك غداً": "Your subscription ends tomorrow",
+ "انتهى اشتراكك": "Your subscription has ended"
 }
