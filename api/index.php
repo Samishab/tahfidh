@@ -427,6 +427,12 @@ function uniqueUsername(string $name, int $exceptId = 0): void {
     if (!preg_match('/^[\p{L}\p{N}_.@+-]{3,190}$/u', $name)) fail('اسم المستخدم من 3 أحرف فأكثر (حروف وأرقام فقط)');
     if (q('SELECT 1 FROM users WHERE username=? AND id<>?', [$name, $exceptId])->fetchColumn()) fail('اسم المستخدم مستخدم من قبل');
 }
+/** هل رقم الجوال (آخر 9 أرقام) مسجّل لحساب آخر؟ */
+function phoneTaken(string $phone, int $exceptId = 0): bool {
+    $t = substr(preg_replace('/\D/', '', $phone), -9); if (strlen($t) < 8) return false;
+    foreach (q("SELECT id,phone FROM users WHERE phone IS NOT NULL AND phone<>'' AND id<>?", [$exceptId])->fetchAll() as $x) if (substr(preg_replace('/\D/', '', $x['phone']), -9) === $t) return true;
+    return false;
+}
 function normUser(string $s): string { return mb_strtolower(trim($s)); }
 require __DIR__ . '/mail.php';
 
@@ -1092,6 +1098,7 @@ try {
         if ($un === '') fail('اسم المستخدم مطلوب');
         uniqueUsername($un, $id);
         if ($email !== '' && q('SELECT 1 FROM users WHERE email=? AND id<>?', [$email, $id])->fetchColumn()) fail('البريد مستخدم لحساب آخر');
+        if ($phone !== '' && (!$old || preg_replace('/\D/', '', (string)$old['phone']) !== preg_replace('/\D/', '', $phone)) && phoneTaken($phone, $id)) fail('رقم الجوال مستخدم لحساب آخر');
         if ($role === 'parent' && (!$id || $sids)) {                              // لا ولي أمر بلا طالب
             if (!$sids) fail('يجب ربط ولي الأمر بطالب واحد على الأقل');
             [$w, $pp] = scope($me, 'id');
@@ -1486,8 +1493,9 @@ try {
     }
     case 'signup_request': {
         $b = body();
-        if (!empty($b['website'])) out(['ok' => true]);                       // فخ للروبوتات (حقل مخفي)
-        if (cfgv('reg_open') !== '1') fail('التسجيل الجديد متوقف حالياً', 403);
+        $hpPk = strlen(preg_replace('/[^a-f0-9]/', '', (string)($b['pk'] ?? ''))) === 32;
+        if (!empty($b['website']) && !$hpPk) out(['ok' => true]);              // فخ للروبوتات (حقل مخفي) — لا يُطبَّق على رابط مشترٍ مدفوع
+        if (cfgv('reg_open') !== '1' && !$hpPk) fail('التسجيل الجديد متوقف حالياً', 403);
         $tk = (int)($b['tk'] ?? 0);
         if ($tk <= 0 || time() - $tk < 3 || time() - $tk > 172800) fail('أعد المحاولة');
         if ((int)q('SELECT COUNT(*) FROM signup_requests WHERE ip=? AND created_at > NOW() - INTERVAL 1 HOUR', [ip()])->fetchColumn() >= 3)
@@ -1501,6 +1509,7 @@ try {
         if (mb_strlen($pw) < 6) fail('كلمة المرور 6 أحرف على الأقل');
         uniqueUsername($un);
         if (q('SELECT 1 FROM users WHERE email=?', [$email])->fetchColumn()) fail('هذا البريد مسجّل من قبل');
+        if ($phone !== '' && phoneTaken($phone)) fail('رقم الجوال مسجّل لحساب آخر');
         if (q('SELECT 1 FROM signup_requests WHERE username=? OR email=?', [$un, $email])->fetchColumn()) fail('يوجد طلب بهذا البريد قيد المراجعة');
         if ($role === 'school' && $sname === '') fail('اكتب اسم المدرسة');
         $pkv = preg_replace('/[^a-f0-9]/', '', (string)($b['pk'] ?? ''));
