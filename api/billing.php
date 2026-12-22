@@ -16,6 +16,7 @@ function ensureBilling(): void {
     q("CREATE TABLE IF NOT EXISTS sponsor_pays (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, req_id INT UNSIGNED NOT NULL, school_id INT UNSIGNED NOT NULL, donor_name VARCHAR(120) NOT NULL DEFAULT '', donor_phone VARCHAR(40) NOT NULL DEFAULT '', donor_email VARCHAR(190) NOT NULL DEFAULT '', donor_note VARCHAR(500) NOT NULL DEFAULT '', plan VARCHAR(10) NOT NULL DEFAULT 'teacher', period VARCHAR(10) NOT NULL DEFAULT 'month', status VARCHAR(10) NOT NULL DEFAULT 'started', tx_ref VARCHAR(80) NOT NULL DEFAULT '', ip VARCHAR(45) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY k (status), KEY i (ip,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS pending_subs (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, email VARCHAR(190) NOT NULL, plan VARCHAR(20) NOT NULL, period VARCHAR(10) NOT NULL, ref VARCHAR(120) NOT NULL, tx VARCHAR(80) NOT NULL DEFAULT '', pk CHAR(32) NOT NULL, claimed_school INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY r (ref), UNIQUE KEY p (pk), KEY e (email)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS notifs (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL, kind VARCHAR(20) NOT NULL, title VARCHAR(160) NOT NULL, body VARCHAR(400) NOT NULL DEFAULT '', link VARCHAR(30) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, read_at DATETIME NULL, KEY u (user_id,read_at,id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    q("CREATE TABLE IF NOT EXISTS limit_notices (school_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (school_id,kind)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS sub_reminders (sub_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL, sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (sub_id,kind)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     try { q('ALTER TABLE schools ADD COLUMN country CHAR(2) NULL'); } catch (Throwable $e) { }
     try { q('ALTER TABLE signup_requests ADD COLUMN sp_plan VARCHAR(10) NULL, ADD COLUMN sp_about VARCHAR(400) NULL'); } catch (Throwable $e) { }
@@ -180,6 +181,27 @@ function sponsorPaid(array $p, string $tx, string $buyer): void {
     }
 }
 
+/* تنبيه الحسابات التي تتجاوز حدود باقتها قبل بدء تطبيق الحدود (14 يوماً ثم يومان) */
+function runLimitNotices(): int {
+    ensureBilling(); $c = planCfg(); $n = 0;
+    if (empty($c['enforce']) || empty($c['enforce_from'])) return 0;
+    $days = (int)floor((strtotime($c['enforce_from']) - strtotime(date('Y-m-d'))) / 86400);
+    if ($days < 0 || $days > 14) return 0;
+    $kind = $days <= 2 ? 'd2' : 'd14'; $site = mailCfg()['site_url']; $names = ['students' => 'الطلاب', 'halaqat' => 'الحلقات', 'teachers' => 'المعلمون'];
+    foreach (q('SELECT id,name FROM schools WHERE active=1')->fetchAll() as $s) {
+        $sid = (int)$s['id']; if (q('SELECT 1 FROM limit_notices WHERE school_id=? AND kind=?', [$sid, $kind])->fetchColumn()) continue;
+        $st = subStatus($sid); if (!$st['over'] || $st['plan'] === 'enterprise') continue;
+        $rows = []; foreach ($st['over'] as $kd) $rows[$names[$kd]] = $st['usage'][$kd] . ' من أصل ' . $st['limits'][$kd];
+        $date = $c['enforce_from']; $pn = $st['plan_name'];
+        notifSchool($sid, 'sub', 'ستبدأ حدود الباقة في ' . $date, 'استخدامك يتجاوز حدود باقة ' . $pn . '. بياناتك محفوظة.', 'sub');
+        $inner = '<p style="margin:0 0 10px;">تبدأ حدود الباقات بالتطبيق في <b>' . h($date) . '</b>. حلقتك <b>' . h($s['name']) . '</b> على باقة <b>' . h($pn) . '</b> ويتجاوز استخدامها حدودها:</p>' . mailBox($rows)
+            . '<p style="margin:0;">لن تُحذف أي بيانات، ويبقى التسميع والحضور والتصدير متاحاً. بعد هذا التاريخ يتوقف إضافة جديد حتى تُرقّي باقتك أو تُقلّل الاستخدام.</p>';
+        foreach (schoolAdminMails($sid) as $u) { try { sendNotice($u['email'], '@@PN@@ — ستبدأ حدود الباقة قريباً', 'ستبدأ حدود الباقة قريباً', mailHello($u['name']) . $inner, strip_tags(str_replace(['</p>', '<br>'], "\n", $inner)), 'limits', $site . '/app/', 'عرض باقتي'); $n++; } catch (Throwable $e) { } }
+        q('INSERT IGNORE INTO limit_notices (school_id,kind) VALUES (?,?)', [$sid, $kind]);
+    }
+    return $n;
+}
+
 /* ================= تذكيرات انتهاء الاشتراك (تُستدعى من cron يومياً) ================= */
 function runSubReminders(): array {
     ensureBilling(); $sent = 0; $c = planCfg(); $site = mailCfg()['site_url'];
@@ -204,5 +226,5 @@ function runSubReminders(): array {
     }
     /* الحلقات المكفولة التي انتهت كفالتها تعود لقائمة الكفالة */
     q("UPDATE sponsor_requests r SET r.status='open', r.updated_at=NOW() WHERE r.status='funded' AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.school_id=r.school_id AND s.status IN ('active','trial','grace') AND (s.ends_at IS NULL OR s.ends_at>=CURDATE()))");
-    return ['reminders_sent' => $sent];
+    return ['reminders_sent' => $sent, 'limit_notices' => runLimitNotices()];
 }
