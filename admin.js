@@ -316,7 +316,7 @@ function secSubs() {
   const pn = k => (D.plans.find(p => p.key === k) || {}).name || k;
   return `
   <div class="card"><h3>💳 الاشتراكات (${AD(D.subs.length)})</h3>
-    ${D.subs.length ? D.subs.map(s => `<div style="border-bottom:1px solid #eee;padding:8px 0"><b>${esc(s.school || '—')}</b> — ${esc(pn(s.plan))} (${s.period === 'year' ? 'سنوي' : 'شهري'})
+    ${D.subs.length ? D.subs.map(s => `<div style="border-bottom:1px solid #eee;padding:8px 0"><b>${esc(s.school || '—')}</b> — ${esc(pn(s.plan))} (${s.period === 'year3' ? '٣ سنوات' : s.period === 'year' ? 'سنوي' : 'شهري'})
       <div class="hint">${SUB_ST[s.status] || s.status} • ${s.source === 'hotmart' ? 'Hotmart' : 'يدوي'} • ${AD(s.starts_at)} ← ${s.ends_at ? AD(s.ends_at) : '—'}${s.buyer_email ? ' • ' + esc(s.buyer_email) : ''}${s.note ? ' • ' + esc(s.note) : ''}</div>
       ${['active', 'trial', 'grace'].includes(s.status) ? `<button class="btn light sm auto" data-act="sub-stop" data-id="${s.id}">إيقاف</button>` : ''}</div>`).join('') : '<p class="hint">لا توجد اشتراكات بعد. الجميع على الباقة المجانية.</p>'}</div>
   <div class="card"><h3>🤝 طلبات كفالة الحلقات (${AD((D.sp ? D.sp.requests : []).length)})</h3>

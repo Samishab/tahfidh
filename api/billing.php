@@ -83,11 +83,14 @@ function sendNotice(string $to, string $subject, string $title, string $innerHtm
     return smtpSend($to, $subject, mailLayout($title, $inner, $title), $plain . mailPlainFoot(), $kind);
 }
 /** تحديد الباقة من اسم الخطة في Hotmart إن لم يطابق رمز العرض (مثلاً عند استخدام كوبون) */
+function periodInterval(string $per): string { return $per === 'year3' ? '3 YEAR' : ($per === 'year' ? '1 YEAR' : '1 MONTH'); }
+function periodName(string $per): string { return $per === 'year3' ? 'ثلاث سنوات' : ($per === 'year' ? 'سنوي' : 'شهري'); }
 function planFromName(string $n): ?array {
     $n = mb_strtolower($n);
     $plan = (str_contains($n, 'مدرسة') || str_contains($n, 'school') || str_contains($n, 'جمعية')) ? 'school' : ((str_contains($n, 'معلم') || str_contains($n, 'teacher')) ? 'teacher' : '');
     if ($plan === '') return null;
-    $per = (str_contains($n, 'سنوي') || str_contains($n, 'سنة') || str_contains($n, 'year') || str_contains($n, 'annual')) ? 'year' : ((str_contains($n, 'شهري') || str_contains($n, 'month')) ? 'month' : '');
+    $per = (str_contains($n, '3 سنوات') || str_contains($n, 'ثلاث') || str_contains($n, '3 year') || str_contains($n, 'three')) ? 'year3'
+        : ((str_contains($n, 'سنوي') || str_contains($n, 'سنة') || str_contains($n, 'year') || str_contains($n, 'annual')) ? 'year' : ((str_contains($n, 'شهري') || str_contains($n, 'month')) ? 'month' : ''));
     return $per === '' ? null : [$plan, $per];
 }
 /** دفعة بلا حساب: نحفظها بانتظار التسجيل، ونعيد رمز الرابط الخاص بالمشتري */
@@ -99,7 +102,7 @@ function pendingCreate(string $email, string $plan, string $per, string $ref, st
 }
 /** يفعّل الاشتراك المدفوع المنتظر على المدرسة المنشأة حديثاً */
 function pendingApply(array $p, int $sch): void {
-    $int = $p['period'] === 'year' ? '1 YEAR' : '1 MONTH';
+    $int = periodInterval((string)$p['period']);
     q("INSERT IGNORE INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,buyer_email) VALUES (?,?,?,'active',CURDATE(),DATE_ADD(CURDATE(), INTERVAL $int),'hotmart',?,?)", [$sch, $p['plan'], $p['period'], $p['ref'], $p['email']]);
     q('UPDATE pending_subs SET claimed_school=? WHERE id=?', [$sch, $p['id']]);
     if ($p['tx'] !== '') affCommission($sch, $p['plan'], $p['period'], $p['tx'], $p['email']);
@@ -108,7 +111,7 @@ function gatewayNote(): string { return '<p style="margin:14px 0 0;padding:10px 
 /** رسالة للمشتري من بريد المنصة: تأكيد التفعيل، أو رابط إكمال التسجيل وتفعيل الباقة تلقائياً */
 function buyerMail(string $email, string $res, string $plan, string $per, string $pk = ''): void {
     if (!mailCfg()['enabled'] || !filter_var($email, FILTER_VALIDATE_EMAIL)) return;
-    $pn = sponsorPlanName($plan) . ' — ' . ($per === 'year' ? 'سنوي' : 'شهري'); $site = 'https://tahfidh.ipickhost.com/app/';
+    $pn = sponsorPlanName($plan) . ' — ' . periodName($per); $site = 'https://tahfidh.ipickhost.com/app/';
     if (str_starts_with($res, 'activated') || str_starts_with($res, 'renewed')) {
         sendNotice($email, 'تم تفعيل اشتراكك في صاحب القرآن', 'تم تفعيل اشتراكك ✅', '<p style="margin:0 0 10px;">وصلنا دفعك وفُعِّلت الباقة على حسابك تلقائياً.</p>' . mailBox(['الباقة' => $pn, 'الحساب' => $email]) . '<p style="margin:0;color:#6b7d75;font-size:13px;">ادخل بنفس بريدك وكلمة مرورك في المنصة.</p>' . gatewayNote(), "تم تفعيل اشتراكك ($pn). ادخل من: $site", 'buyer', $site, 'الدخول إلى المنصة');
     } elseif (str_starts_with($res, 'no-account') && $pk !== '') {
@@ -148,7 +151,7 @@ function sponsorPaid(array $p, string $tx, string $buyer): void {
     q("UPDATE sponsor_pays SET status='paid', tx_ref=? WHERE id=?", [mb_substr($tx, 0, 80), $p['id']]);
     q("UPDATE sponsor_requests SET status='funded', updated_at=NOW() WHERE id=?", [$p['req_id']]);
     $sc = q('SELECT name FROM schools WHERE id=?', [$p['school_id']])->fetch(); $sn = (string)($sc['name'] ?? '');
-    $who = $p['donor_name'] !== '' ? $p['donor_name'] : 'فاعل خير'; $per = $p['period'] === 'year' ? 'سنوي' : 'شهري';
+    $who = $p['donor_name'] !== '' ? $p['donor_name'] : 'فاعل خير'; $per = periodName((string)$p['period']);
     notifyAdmins('sponsor', 'تمت كفالة حلقة', 'تمت كفالة حلقة 🎉', ['الحلقة' => $sn, 'الباقة' => sponsorPlanName($p['plan']) . " ($per)", 'الكافل' => $who, 'جواله' => $p['donor_phone'], 'بريده' => $p['donor_email'] ?: $buyer, 'ملاحظاته' => $p['donor_note'], 'رقم العملية' => $tx]);
     foreach (schoolAdminMails((int)$p['school_id']) as $u) {
         $inner = mailHello($u['name']) . '<p style="margin:0;">تمت كفالة اشتراك حلقتكم <b>' . h($sn) . '</b> في منصة @@PN@@ من <b>' . h($who) . '</b>، وأصبحت حلقتكم على باقة <b>' . h(sponsorPlanName($p['plan'])) . '</b> (' . h($per) . ').</p>'

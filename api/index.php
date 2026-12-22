@@ -696,7 +696,7 @@ try {
         $sck = (string)($pur['origin']['sck'] ?? ''); $spRow = null;
         if (preg_match('/^SPN(\d+)$/', $sck, $mm)) { $spRow = q('SELECT * FROM sponsor_pays WHERE id=?', [(int)$mm[1]])->fetch() ?: null; if ($spRow) $sch = (int)$spRow['school_id']; }
         if ($ev === 'PURCHASE_APPROVED' && $map) {
-            [$plan, $per] = $map; $int = $per === 'year' ? '1 YEAR' : '1 MONTH';
+            [$plan, $per] = $map; $int = periodInterval($per);
             $old = $ref !== '' ? q("SELECT * FROM subscriptions WHERE source='hotmart' AND ext_ref=?", [$ref])->fetch() : null;
             if ($old) { q("UPDATE subscriptions SET plan=?, period=?, status='active', grace_until=NULL, ends_at=DATE_ADD(GREATEST(COALESCE(ends_at,CURDATE()),CURDATE()), INTERVAL $int) WHERE id=?", [$plan, $per, $old['id']]); $res = 'renewed'; }
             elseif ($sch) { q("INSERT INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,buyer_email) VALUES (?,?,?,'active',CURDATE(),DATE_ADD(CURDATE(), INTERVAL $int),'hotmart',?,?)", [$sch, $plan, $per, $ref ?: $evid, $email]); $res = 'activated' . affCommission($sch, $plan, $per, $tx !== '' ? $tx : $evid, $email); }
@@ -729,7 +729,7 @@ try {
         if ((int)q('SELECT COUNT(*) FROM sponsor_pays WHERE ip=? AND created_at > NOW() - INTERVAL 1 HOUR', [ip()])->fetchColumn() >= 15) fail('محاولات كثيرة، حاول لاحقاً', 429);
         $r = q("SELECT r.*, s.name sname FROM sponsor_requests r JOIN schools s ON s.id=r.school_id WHERE r.id=? AND r.status='open' AND s.active=1", [(int)($b['req_id'] ?? 0)])->fetch();
         if (!$r) fail('هذه الحلقة لم تعد متاحة للكفالة', 404);
-        $per = ($b['period'] ?? '') === 'year' ? 'year' : 'month'; $link = planCfg()['pay_links'][$r['plan']][$per] ?? ''; if ($link === '') fail('رابط الدفع غير متاح');
+        $per = in_array($b['period'] ?? '', ['year', 'year3'], true) ? $b['period'] : 'month'; $link = planCfg()['pay_links'][$r['plan']][$per] ?? ''; if ($link === '') fail('رابط الدفع غير متاح');
         $name = str('name', 120); $ph = str('phone', 40); $em = strtolower(str('email', 190)); $note = str('note', 500);
         if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) fail('البريد الإلكتروني غير صحيح');
         q('INSERT INTO sponsor_pays (req_id,school_id,donor_name,donor_phone,donor_email,donor_note,plan,period,ip) VALUES (?,?,?,?,?,?,?,?,?)', [$r['id'], $r['school_id'], $name, $ph, $em, $note, $r['plan'], $per, ip()]);
