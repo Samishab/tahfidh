@@ -169,6 +169,10 @@ function sponsorPaid(array $p, string $tx, string $buyer): void {
     $who = $p['donor_name'] !== '' ? $p['donor_name'] : 'فاعل خير'; $per = periodName((string)$p['period']);
     notifyAdmins('sponsor', 'تمت كفالة حلقة', 'تمت كفالة حلقة 🎉', ['الحلقة' => $sn, 'الباقة' => sponsorPlanName($p['plan']) . " ($per)", 'الكافل' => $who, 'جواله' => $p['donor_phone'], 'بريده' => $p['donor_email'] ?: $buyer, 'ملاحظاته' => $p['donor_note'], 'رقم العملية' => $tx]);
     notifSchool((int)$p['school_id'], 'sponsor', 'تمت كفالة اشتراك حلقتكم 🤝', 'من ' . $who, 'sub');
+    $dm = strtolower(trim((string)($p['donor_email'] ?: $buyer)));   // رسالة شكر للكافل (دون أي بيانات عن الحلقة سوى اسمها)
+    if ($dm !== '' && filter_var($dm, FILTER_VALIDATE_EMAIL) && mailCfg()['enabled']) {
+        try { sendNotice($dm, 'شكراً لكفالتك — @@PN@@', 'جزاك الله خيراً 🌿', '<p style="margin:0 0 10px;">وصلتنا كفالتك لاشتراك حلقة <b>' . h($sn) . '</b>، وتم تفعيل باقتها وإشعار أهلها. تقبّل الله منك.</p>' . mailBox(['الباقة' => sponsorPlanName($p['plan']), 'المدة' => $per]) . '<p style="margin:0;color:#6b7d75;font-size:13px;">الكفالة تغطي اشتراك المنصة فقط. وللتذكير فإن <b>Hotmart</b> بوابة دفع فقط، فيمكنك تجاهل رسائلها الأخرى (كلمة المرور ومنطقة الأعضاء) فلا حاجة لحساب لديها.</p>', 'شكراً لكفالتك لاشتراك حلقة ' . $sn . ' (' . sponsorPlanName($p['plan']) . ' — ' . $per . '). Hotmart بوابة دفع فقط، تجاهل رسائلها الأخرى.', 'sponsor'); } catch (Throwable $e) { }
+    }
     foreach (schoolAdminMails((int)$p['school_id']) as $u) {
         $inner = mailHello($u['name']) . '<p style="margin:0;">تمت كفالة اشتراك حلقتكم <b>' . h($sn) . '</b> في منصة @@PN@@ من <b>' . h($who) . '</b>، وأصبحت حلقتكم على باقة <b>' . h(sponsorPlanName($p['plan'])) . '</b> (' . h($per) . ').</p>'
             . '<p style="margin:12px 0 0;">جزاه الله خيراً، وتقبّل منه ومنكم. الكفالة تغطي اشتراك المنصة فقط.</p>';
