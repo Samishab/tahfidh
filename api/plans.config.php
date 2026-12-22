@@ -20,12 +20,12 @@ return [
             'features' => ['parent_student_roles' => false],
         ],
         'teacher' => [
-            'name' => 'معلم', 'price_month' => 5, 'price_year' => 51,
+            'name' => 'معلم', 'price_month' => 6, 'price_year' => 59,
             'limits' => ['teachers' => 0, 'halaqat' => 3, 'students' => 40],
             'features' => ['parent_student_roles' => false],
         ],
         'school' => [
-            'name' => 'مدرسة / جمعية', 'price_month' => 26, 'price_year' => 264,
+            'name' => 'مدرسة / جمعية', 'price_month' => 29, 'price_year' => 290,
             'limits' => ['teachers' => 10, 'halaqat' => 20, 'students' => 200],
             'features' => ['parent_student_roles' => true],
         ],
