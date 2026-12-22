@@ -1126,5 +1126,6 @@
  "تم تفعيل اشتراكك ✅": "Your subscription is active ✅",
  "يقترب موعد انتهاء اشتراكك": "Your subscription is about to end",
  "ينتهي اشتراكك غداً": "Your subscription ends tomorrow",
- "انتهى اشتراكك": "Your subscription has ended"
+ "انتهى اشتراكك": "Your subscription has ended",
+ "ℹ️ حدود الباقات تُطبَّق فعلياً بدءاً من {}؛ قبل ذلك لا يُمنع شيء، ولن تُحذف بياناتك في أي حال.": "ℹ️ Plan limits apply from {}; until then nothing is blocked, and your data is never deleted."
 }

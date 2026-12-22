@@ -176,6 +176,7 @@ function mySubSection() {
   <div class="card"><h3>💳 باقتي: ${esc(d.plan_name)}</h3>
     <p class="hint" style="margin:0 0 6px">الحالة: <b>${st0}</b>${s && s.ends_at ? ` — ${s.status === 'active' ? 'تجديدها/انتهاؤها' : 'تنتهي'} في ${fd(s.ends_at)}` : ''}</p>
     ${['students', 'halaqat', 'teachers'].map(bar).join('')}
+    ${!d.enforced && d.plan !== 'enterprise' ? `<p class="hint" style="margin:8px 0 0">ℹ️ حدود الباقات تُطبَّق فعلياً بدءاً من ${fd(d.enforce_from)}؛ قبل ذلك لا يُمنع شيء، ولن تُحذف بياناتك في أي حال.</p>` : ''}
     ${d.over.length ? `<div class="info" style="margin-top:8px">استخدامك يتجاوز حدود باقتك الحالية. ${d.enforced ? 'لا يمكن الإضافة حتى تُرقّي الباقة' : 'سيبدأ تطبيق الحدود بعد ' + fd(d.enforce_from)}، وبياناتك كلها محفوظة.</div>` : ''}</div>
   ${sponsorCard(d)}
   <div class="card"><h3>⬆️ الترقية</h3>
