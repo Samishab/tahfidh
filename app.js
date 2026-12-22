@@ -622,11 +622,19 @@ async function saveRec() {
 }
 
 /* ---------- الطلاب ---------- */
+/* فلترة (مدير النظام): الكل / حسب المدرسة / حسب الحلقة */
+function lstFilter() {
+  if (!isAdmin()) return '';
+  const gs = [...new Set(db.students.map(s => s.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+  if (st.fg && !gs.includes(st.fg)) st.fg = '';
+  return `<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">${db.schools.length > 1 ? `<select id="fschool2" class="fsel" style="flex:1;min-width:140px"><option value="">🏫 كل المدارس</option>${db.schools.map(x => `<option value="${x.id}" ${+st.fs === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}<select id="fgrp" class="fsel" style="flex:1;min-width:140px"><option value="">📖 كل الحلقات</option>${gs.map(g => `<option value="${esc(g)}" ${st.fg === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>`;
+}
+const inGrp = s => !isAdmin() || !st.fg || s.group === st.fg;
 function viewStudents() {
-  const list = db.students.filter(s => s.name.includes(st.q) || (s.group || '').includes(st.q));
+  const list = db.students.filter(s => (s.name.includes(st.q) || (s.group || '').includes(st.q)) && inGrp(s));
   return `
   <p class="hint" style="margin:0 4px 8px">اضغط الطالب للتسميع على برنامجه الحالي، و📂 لملفه وسيرته.</p>
-  <div class="card"><div class="row"><input id="q" placeholder="🔍 بحث عن طالب..." value="${esc(st.q)}"></div>${isMgr() ? '<button class="btn gold block" style="margin-top:10px" data-act="add-student">➕ إضافة طالب</button>' : ''}</div>
+  <div class="card"><div class="row"><input id="q" placeholder="🔍 بحث عن طالب..." value="${esc(st.q)}"></div>${lstFilter()}${isMgr() ? '<button class="btn gold block" style="margin-top:10px" data-act="add-student">➕ إضافة طالب</button>' : ''}</div>
   ${list.length ? `<div class="list">${list.map(s => {
     const { total, w } = progressCard(s), t = tObj(s), un = unread(s.id);
     return `<div class="item" data-act="quick" data-id="${s.id}"><div class="avatar">${initial(s.name)}</div>
@@ -883,7 +891,7 @@ function manageSection() {
   const chips = st.shell ? '' : isAdmin() ? `<div class="hsw"><button type="button" class="hsa" data-act="hs" data-id="1" aria-label="السابق">›</button><div class="hscroll" id="mtabs">${T.map(([k, l]) => `<button class="chip ${st.mt === k ? 'on' : ''}" data-act="mtab" data-id="${k}">${l}</button>`).join('')}</div><button type="button" class="hsa" data-act="hs" data-id="-1" aria-label="التالي">‹</button></div>`
     : `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${T.map(([k, l]) => `<button class="${st.mt === k ? 'on' : ''}" data-act="mtab" data-id="${k}" style="font-size:13px">${l}</button>`).join('')}</div>`;
   if (['overview', 'inbox', 'auth', 'platform', 'audit', 'aff', 'subs'].includes(st.mt)) return adminSection(st.mt);
-  let list, addBtn = '';
+  let list, addBtn = '', filt = '';
   if (st.mt === 'requests') {
     list = db.requests.length ? db.requests.map(r => `<div class="item" data-act="view-request" data-id="${r.id}"><div class="avatar">${{ parent: '👪', teacher: '👨‍🏫', school: '🏫', solo: '🧑‍🏫' }[r.role]}</div>
       <div class="t"><b>${esc(r.name)}</b><small>${r.role === 'school' ? 'تسجيل مدرسة: ' + esc(r.school_name) : ROLE_AR[r.role]} • ${esc(r.email || r.username)}${r.children ? ' • الأبناء: ' + esc(r.children) : ''}</small></div><div class="side"><small>${fmtT(r.at)}</small></div></div>`).join('')
@@ -905,7 +913,10 @@ function manageSection() {
     }).join('') : empty(solo ? '🧑‍🏫' : '🏫', solo ? 'لا يوجد معلمون مستقلون بعد' : 'لا توجد مدارس — أضف أول مدرسة');
     addBtn = solo ? '<button class="btn block gold" data-act="add-user">＋ إضافة معلم مستقل</button>' : '<button class="btn block gold" data-act="add-school">＋ إضافة مدرسة</button>';
   } else {
-    const us = db.users.filter(u => st.mt === 'teacher' ? u.role === 'teacher' : st.mt === 'school_admin' ? (u.role === 'school_admin' && !u.solo) : u.role === st.mt);
+    let us = db.users.filter(u => st.mt === 'teacher' ? u.role === 'teacher' : st.mt === 'school_admin' ? (u.role === 'school_admin' && !u.solo) : u.role === st.mt);
+    if (isAdmin() && st.fg && (st.mt === 'teacher' || st.mt === 'parent')) us = us.filter(u => db.students.some(s => s.group === st.fg && (st.mt === 'teacher' ? (s.teachers || []).includes(u.id) : s.parents.includes(u.id))));
+    if (isAdmin() && st.fs && st.mt !== 'admin') us = us.filter(u => u.school_id === +st.fs);
+    filt = ['teacher', 'parent', 'school_admin'].includes(st.mt) ? lstFilter() : '';
     list = us.length ? us.map(u => {
       const kids = u.role === 'parent' ? db.students.filter(s => s.parents.includes(u.id)).map(s => s.name) : [];
       const sub = u.role === 'school_admin' ? schoolName(u.school_id) : u.role === 'teacher' ? `${schoolName(u.school_id)} • ${db.students.filter(s => (s.teachers || []).includes(u.id)).length} طالب` : u.role === 'parent' ? (kids.length ? 'الأبناء: ' + kids.join('، ') : 'غير مرتبط بطالب') : '';
@@ -917,7 +928,7 @@ function manageSection() {
     addBtn = `<button class="btn block gold" data-act="add-user">＋ إضافة ${{ school_admin: 'مدير مدرسة', teacher: 'معلم', parent: 'ولي أمر', admin: 'مدير نظام' }[st.mt]}</button>`;
   }
   return `
-  <div class="card">${addBtn}</div>
+  <div class="card">${addBtn}${filt}</div>
   <div class="list" style="margin-bottom:14px">${list}</div>
   `;
 }
@@ -1340,6 +1351,8 @@ document.addEventListener('change', run(async e => {
   if (t.id === 'scf' || t.id === 'sct') { st[t.id === 'scf' ? 'cf' : 'ct'] = t.value; render(); }
   if (t.id === 'su_role') suToggle(t.value);
   if (t.id === 'st_school') $('#st_teachers').innerHTML = teacherChecks(t.value, []);
+  if (t.id === 'fgrp') { st.fg = t.value; render(); return; }
+  if (t.id === 'fschool2') { st.fg = ''; t.id = 'fschool'; }
   if (t.id === 'fschool') { st.fs = t.value; try { localStorage.setItem('tahfidh_fs', st.fs); } catch { } await refresh(); st.adm = {}; render(); }
 }));
 
