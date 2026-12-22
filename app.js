@@ -379,12 +379,13 @@ function renderAbout() {
 function renderSignup() {
   const d = st.signupDone, br = platformBrand();
   $('#app').innerHTML = `
-  <div class="auth"><div class="brand">${logoImg()}<h1>تسجيل جديد</h1><p>سيُراجع طلبك ويُفعَّل بعد الموافقة</p>${betaPill()}</div>
-    <div class="card">${d ? `<div class="empty"><span class="ico">✅</span><b>تم إرسال طلبك</b><br>ستراجعه الإدارة، وبعد الموافقة تصلك رسالة على بريدك وتدخل ببريدك برمز يصلك.</div><button class="btn block" data-act="to-login">العودة لتسجيل الدخول</button>` : `
+  <div class="auth"><div class="brand">${logoImg()}<h1>${st.pend ? 'أكمل تسجيلك' : 'تسجيل جديد'}</h1><p>${st.pend ? 'باقتك المدفوعة جاهزة وتُفعَّل فور تسجيلك' : 'سيُراجع طلبك ويُفعَّل بعد الموافقة'}</p>${betaPill()}</div>
+    <div class="card">${d && st.pend ? `<div class="empty"><span class="ico">🎉</span><b>تم تفعيل حسابك وباقتك</b><br>ادخل الآن ببريدك وكلمة المرور التي اخترتها.</div><button class="btn block" data-act="to-login">تسجيل الدخول</button>` : d ? `<div class="empty"><span class="ico">✅</span><b>تم إرسال طلبك</b><br>ستراجعه الإدارة، وبعد الموافقة تصلك رسالة على بريدك وتدخل ببريدك برمز يصلك.</div><button class="btn block" data-act="to-login">العودة لتسجيل الدخول</button>` : `
     <form id="signupform" class="gap">
-      <div><label class="f">نوع التسجيل</label><select name="role" id="su_role"><option value="solo">🧑‍🏫 معلم مستقل (حلقتي الخاصة)</option><option value="school">🏫 مدرسة / مقرأة (لها مدير ومعلمون)</option></select></div>
+      ${st.pend ? `<div class="info" style="text-align:start">✅ باقتك: <b>${esc(st.pend.plan_name)} — ${st.pend.period === 'year' ? 'سنوي' : 'شهري'}</b><br><small>Hotmart بوابة دفع فقط، تجاهل رسائلها؛ تسجيلك وكل شيء هنا في المنصة.</small></div>` : ''}
+      <div ${st.pend ? 'style="display:none"' : ''}><label class="f">نوع التسجيل</label><select name="role" id="su_role"><option value="solo">🧑‍🏫 معلم مستقل (حلقتي الخاصة)</option><option value="school">🏫 مدرسة / مقرأة (لها مدير ومعلمون)</option></select></div>
       <div><label class="f">الاسم الكامل</label><input name="name" required></div>
-      <div><label class="f">البريد الإلكتروني <span class="hint">(اسم الدخول، وعليه يصلك رمز الدخول)</span></label><input name="email" type="email" required inputmode="email" autocapitalize="off" autocomplete="email" placeholder="name@example.com"></div>
+      <div><label class="f">البريد الإلكتروني <span class="hint">(اسم الدخول، وعليه يصلك رمز الدخول)</span></label><input name="email" type="email" required ${st.pend ? 'readonly value="' + esc(st.pend.email) + '"' : ''} inputmode="email" autocapitalize="off" autocomplete="email" placeholder="name@example.com"></div>
       <div><label class="f">رقم الجوال <span class="hint">(اختياري)</span></label><input name="phone" type="tel" inputmode="tel" placeholder="رقم الجوال"></div>
       <div id="su_sname"><label class="f" id="su_snl">اسم الحلقة <span class="hint">(اختياري)</span></label><input name="sname" maxlength="120" placeholder="مثال: حلقة الشيخ ..."></div>
       <div><label class="f">كلمة المرور (٦ أحرف على الأقل)</label><input name="pw" type="password" minlength="6" required autocomplete="new-password"></div>
@@ -394,6 +395,7 @@ function renderSignup() {
     </form>`}</div>
     <div class="betanote">المعلمون والطلاب وأولياء الأمور لا يسجّلون بأنفسهم: يضيفهم مدير المدرسة أو المعلم المستقل، ثم يدخلون ببريدهم برمز يصلهم.</div>
     ${betaNote()}</div>`;
+  if (st.pend && $('#su_role')) $('#su_role').value = st.pend.role;
 }
 function suToggle(r) {
   const sn = $('#su_sname input'), lb = $('#su_snl');
@@ -1158,7 +1160,7 @@ const acts = {
     if (db.me) modal(`<h2>💬 تواصل واقتراحات</h2>${feedbackForm()}`); else { st.view = 'feedback'; render(); }
   },
   signup: async () => { const r = await api('signup_token'); st.tk = r.tk; st.signupDone = false; st.view = 'signup'; render(); },
-  'to-login': () => { st.view = 'home'; st.signupDone = false; render(); },
+  'to-login': () => { st.view = 'home'; st.signupDone = false; st.pend = null; render(); },
   'view-request': id => requestModal(db.requests.find(r => r.id === +id)),
   'req-approve': async id => {
     const ids = [...document.querySelectorAll('[name=rs]:checked')].map(x => +x.value);
@@ -1271,7 +1273,7 @@ document.addEventListener('submit', run(async e => {
   if (f.id === 'signupform') {
     if (f.pw.value !== f.pw2.value) return toast('كلمتا المرور غير متطابقتين');
     await api('signup_request', { role: f.role.value, name: f.name.value, email: f.email.value, phone: f.phone.value, password: f.pw.value,
-      school_name: f.sname.value, website: f.website.value, tk: st.tk });
+      school_name: f.sname.value, website: f.website.value, tk: st.tk, pk: st.pend ? st.pk : '' });
     st.signupDone = true; render(); return;
   }
   if (f.id === 'certform') {
@@ -1386,7 +1388,9 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) naviga
   }
   try { await refresh(); if (db.me) restoreNav(); } catch { }
   // روابط «ابدأ مجاناً» من الموقع: /app/?signup=1 → فورم طلب التسجيل مباشرة (لغير المسجّلين)
-  if (!db.me && new URLSearchParams(location.search).get('signup') && (!st.site || st.site.reg_open !== false)) {
+  const pk0 = new URLSearchParams(location.search).get('pk');
+  if (!db.me && pk0 && /^[a-f0-9]{32}$/.test(pk0)) { try { const pi = await api('pending_info', null, '&pk=' + pk0); if (pi.ok) { st.pend = pi; st.pk = pk0; } } catch { } }
+  if (!db.me && (st.pend || new URLSearchParams(location.search).get('signup')) && (st.pend || !st.site || st.site.reg_open !== false)) {
     try { const r = await api('signup_token'); st.tk = r.tk; st.signupDone = false; st.view = 'signup'; } catch { }
   }
   st.ready = true; render();

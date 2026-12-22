@@ -703,7 +703,7 @@ try {
             q("UPDATE subscriptions SET note='ألغى المشترك التجديد — يستمر حتى نهاية المدة' WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'canceled';
         }
         if ($ev === 'PURCHASE_APPROVED' && $spRow && $spRow['status'] === 'started' && !str_starts_with($res, 'no-account') && $res !== 'ignored') { try { sponsorPaid($spRow, $tx, $email); $res .= '+sponsor'; } catch (Throwable $e) { $res .= '+sponsor-err'; } }
-        if ($ev === 'PURCHASE_APPROVED' && $email !== '' && $map) { try { buyerMail($email, $res, $map[0], $map[1]); } catch (Throwable $e) { } }
+        if ($ev === 'PURCHASE_APPROVED' && $email !== '' && $map) { try { $pk = str_starts_with($res, 'no-account') ? pendingCreate($email, $map[0], $map[1], $ref ?: $evid, $tx) : ''; buyerMail($email, $res, $map[0], $map[1], $pk); } catch (Throwable $e) { } }
         q('UPDATE payment_events SET result=? WHERE provider=? AND event_id=?', [mb_substr($res, 0, 200), 'hotmart', mb_substr($evid, 0, 120)]);
         audit('hotmart_' . strtolower($ev), $res, 'school:' . $sch);
         out(['ok' => true]);
@@ -1478,6 +1478,12 @@ try {
         if (cfgv('reg_open') !== '1') fail('التسجيل الجديد متوقف حالياً', 403);
         out(['tk' => time()]);
 
+    case 'pending_info': {   // عام: بيانات الرابط الخاص بمشترٍ دفع قبل التسجيل
+        ensureBilling(); $pk = preg_replace('/[^a-f0-9]/', '', (string)($_GET['pk'] ?? ''));
+        $p = strlen($pk) === 32 ? q('SELECT email,plan,period FROM pending_subs WHERE pk=? AND claimed_school IS NULL', [$pk])->fetch() : null;
+        if (!$p) out(['ok' => false]);
+        out(['ok' => true, 'email' => $p['email'], 'role' => $p['plan'] === 'school' ? 'school' : 'solo', 'plan_name' => sponsorPlanName($p['plan']), 'period' => $p['period']]);
+    }
     case 'signup_request': {
         $b = body();
         if (!empty($b['website'])) out(['ok' => true]);                       // فخ للروبوتات (حقل مخفي)
@@ -1497,6 +1503,18 @@ try {
         if (q('SELECT 1 FROM users WHERE email=?', [$email])->fetchColumn()) fail('هذا البريد مسجّل من قبل');
         if (q('SELECT 1 FROM signup_requests WHERE username=? OR email=?', [$un, $email])->fetchColumn()) fail('يوجد طلب بهذا البريد قيد المراجعة');
         if ($role === 'school' && $sname === '') fail('اكتب اسم المدرسة');
+        $pkv = preg_replace('/[^a-f0-9]/', '', (string)($b['pk'] ?? ''));
+        if (strlen($pkv) === 32) {   // مشترٍ مدفوع: نفتح الحساب فوراً وتُفعَّل باقته
+            ensureBilling(); $pp = q('SELECT * FROM pending_subs WHERE pk=? AND claimed_school IS NULL', [$pkv])->fetch();
+            if ($pp && $pp['email'] === $email) {
+                $role2 = $pp['plan'] === 'school' ? 'school' : 'solo';
+                q('INSERT INTO schools (name) VALUES (?)', [$sname ?: ('حلقة ' . $name)]); $sch = (int)db()->lastInsertId();
+                q('INSERT INTO users (username,name,role,school_id,email,phone,pass_hash,solo,must_change) VALUES (?,?,?,?,?,?,?,?,0)', [$un, $name, 'school_admin', $sch, $email, $phone ?: null, password_hash($pw, PASSWORD_DEFAULT), $role2 === 'solo' ? 1 : 0]);
+                pendingApply($pp, $sch); audit('signup_paid', $un, 'school:' . $sch);
+                try { sendApprovedMail($email, $name, $role2 === 'solo' ? 'معلم مستقل' : 'مدرسة'); } catch (Throwable $e) { }
+                out(['ok' => true, 'auto' => true]);
+            }
+        }
         q('INSERT INTO signup_requests (role,name,username,email,phone,pass_hash,school_id,school_name,children,ip) VALUES (?,?,?,?,?,?,?,?,?,?)',
             [$role, $name, $un, $email, $phone, password_hash($pw, PASSWORD_DEFAULT), $school, $sname, $children, ip()]);
         out(['ok' => true]);
@@ -1521,6 +1539,7 @@ try {
             $sids = array_map('intval', is_array(body()['student_ids'] ?? null) ? body()['student_ids'] : []);
             foreach ($sids as $sid) if (q('SELECT 1 FROM students WHERE id=? AND school_id=?', [$sid, $school])->fetchColumn()) q('INSERT IGNORE INTO parent_student (parent_id,student_id) VALUES (?,?)', [$uid, $sid]);
         }
+        if (($role === 'school_admin') && !empty($rq['email'])) { ensureBilling(); foreach (q('SELECT * FROM pending_subs WHERE email=? AND claimed_school IS NULL', [$rq['email']])->fetchAll() as $pp) { pendingApply($pp, (int)$school); break; } }
         q('DELETE FROM signup_requests WHERE id=?', [$id]);
         audit('request_approve', $rq['username'], 'request:' . $id);
         if (!empty($rq['email'])) sendApprovedMail($rq['email'], $rq['name'], $rq['role'] === 'solo' ? 'معلم مستقل' : ($rq['role'] === 'school' ? 'مدرسة' : 'حساب جديد'));

@@ -14,6 +14,7 @@ function ensureBilling(): void {
     q("CREATE TABLE IF NOT EXISTS commissions (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, affiliate_id INT UNSIGNED NOT NULL, school_id INT UNSIGNED NOT NULL, sale_usd DECIMAL(10,2) NOT NULL, rate DECIMAL(5,2) NOT NULL, amount_usd DECIMAL(10,2) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'pending', tx_ref VARCHAR(120) NOT NULL, payable_at DATE NOT NULL, paid_at DATETIME NULL, note VARCHAR(300) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY t (tx_ref), KEY a (affiliate_id,status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS sponsor_requests (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, school_id INT UNSIGNED NOT NULL, plan VARCHAR(10) NOT NULL DEFAULT 'teacher', about VARCHAR(400) NOT NULL DEFAULT '', status VARCHAR(10) NOT NULL DEFAULT 'pending', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY u (school_id), KEY k (status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS sponsor_pays (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, req_id INT UNSIGNED NOT NULL, school_id INT UNSIGNED NOT NULL, donor_name VARCHAR(120) NOT NULL DEFAULT '', donor_phone VARCHAR(40) NOT NULL DEFAULT '', donor_email VARCHAR(190) NOT NULL DEFAULT '', donor_note VARCHAR(500) NOT NULL DEFAULT '', plan VARCHAR(10) NOT NULL DEFAULT 'teacher', period VARCHAR(10) NOT NULL DEFAULT 'month', status VARCHAR(10) NOT NULL DEFAULT 'started', tx_ref VARCHAR(80) NOT NULL DEFAULT '', ip VARCHAR(45) NOT NULL DEFAULT '', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY k (status), KEY i (ip,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    q("CREATE TABLE IF NOT EXISTS pending_subs (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, email VARCHAR(190) NOT NULL, plan VARCHAR(20) NOT NULL, period VARCHAR(10) NOT NULL, ref VARCHAR(120) NOT NULL, tx VARCHAR(80) NOT NULL DEFAULT '', pk CHAR(32) NOT NULL, claimed_school INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE KEY r (ref), UNIQUE KEY p (pk), KEY e (email)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS sub_reminders (sub_id INT UNSIGNED NOT NULL, kind VARCHAR(8) NOT NULL, sent_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (sub_id,kind)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     try { q('ALTER TABLE schools ADD COLUMN country CHAR(2) NULL'); } catch (Throwable $e) { }
     try { q('ALTER TABLE affiliates ADD COLUMN user_id INT UNSIGNED NULL AFTER code'); } catch (Throwable $e) { }
@@ -89,19 +90,33 @@ function planFromName(string $n): ?array {
     $per = (str_contains($n, 'سنوي') || str_contains($n, 'سنة') || str_contains($n, 'year') || str_contains($n, 'annual')) ? 'year' : ((str_contains($n, 'شهري') || str_contains($n, 'month')) ? 'month' : '');
     return $per === '' ? null : [$plan, $per];
 }
-/** رسالة للمشتري من بريد المنصة: تأكيد التفعيل، أو توجيه لإنشاء حساب بنفس بريد الدفع */
-function buyerMail(string $email, string $res, string $plan, string $per): void {
+/** دفعة بلا حساب: نحفظها بانتظار التسجيل، ونعيد رمز الرابط الخاص بالمشتري */
+function pendingCreate(string $email, string $plan, string $per, string $ref, string $tx): string {
+    $ex = q('SELECT pk FROM pending_subs WHERE ref=?', [$ref])->fetchColumn(); if ($ex) return (string)$ex;
+    $pk = bin2hex(random_bytes(16));
+    q('INSERT INTO pending_subs (email,plan,period,ref,tx,pk) VALUES (?,?,?,?,?,?)', [$email, $plan, $per, $ref, $tx, $pk]);
+    return $pk;
+}
+/** يفعّل الاشتراك المدفوع المنتظر على المدرسة المنشأة حديثاً */
+function pendingApply(array $p, int $sch): void {
+    $int = $p['period'] === 'year' ? '1 YEAR' : '1 MONTH';
+    q("INSERT IGNORE INTO subscriptions (school_id,plan,period,status,starts_at,ends_at,source,ext_ref,buyer_email) VALUES (?,?,?,'active',CURDATE(),DATE_ADD(CURDATE(), INTERVAL $int),'hotmart',?,?)", [$sch, $p['plan'], $p['period'], $p['ref'], $p['email']]);
+    q('UPDATE pending_subs SET claimed_school=? WHERE id=?', [$sch, $p['id']]);
+    if ($p['tx'] !== '') affCommission($sch, $p['plan'], $p['period'], $p['tx'], $p['email']);
+}
+function gatewayNote(): string { return '<p style="margin:14px 0 0;padding:10px 12px;background:#faf6e8;border-radius:8px;font-size:13px;color:#5b6b64;">ℹ️ <b>Hotmart</b> بوابة دفع فقط، وليست المنصة. ستصلك منها رسائل (إنشاء كلمة مرور ومنطقة أعضاء) <b>يمكنك تجاهلها تماماً</b>؛ كل شيء يتم هنا في «صاحب القرآن».</p>'; }
+/** رسالة للمشتري من بريد المنصة: تأكيد التفعيل، أو رابط إكمال التسجيل وتفعيل الباقة تلقائياً */
+function buyerMail(string $email, string $res, string $plan, string $per, string $pk = ''): void {
     if (!mailCfg()['enabled'] || !filter_var($email, FILTER_VALIDATE_EMAIL)) return;
     $pn = sponsorPlanName($plan) . ' — ' . ($per === 'year' ? 'سنوي' : 'شهري'); $site = 'https://tahfidh.ipickhost.com/app/';
     if (str_starts_with($res, 'activated') || str_starts_with($res, 'renewed')) {
-        sendNotice($email, 'تم تفعيل اشتراكك في صاحب القرآن', 'تم تفعيل اشتراكك ✅', mailHello('') . '<p style="margin:0 0 10px;">وصلنا دفعك وفُعِّلت الباقة على حسابك تلقائياً.</p>' . mailBox(['الباقة' => $pn, 'الحساب' => $email]) . '<p style="margin:0;color:#6b7d75;font-size:13px;">ادخل بنفس بريدك وكلمة مرورك في المنصة. لا حاجة لأي منطقة أعضاء أخرى.</p>', "تم تفعيل اشتراكك ($pn). ادخل من: $site", 'buyer', $site, 'الدخول إلى المنصة');
-    } elseif (str_starts_with($res, 'no-account')) {
-        $reg = 'https://tahfidh.ipickhost.com/app/?signup=1';
-        sendNotice($email, 'خطوة أخيرة لتفعيل اشتراكك في صاحب القرآن', 'وصلنا دفعك — بقيت خطوة واحدة', '<p style="margin:0 0 10px;">لم نجد في المنصة حساباً ببريد الدفع هذا:</p>' . mailBox(['بريد الدفع' => $email, 'الباقة' => $pn]) . '<p style="margin:0;">سجّل حسابك من الزر أدناه <b>بنفس هذا البريد</b>، وإن كان لك حساب ببريد آخر فراسلنا من زر «💡 اقتراح» داخل المنصة أو على support@tahfidh.ipickhost.com وسنفعّل اشتراكك فوراً.</p>', "وصلنا دفعك ($pn) لكن لا يوجد حساب ببريد الدفع $email. سجّل بنفس البريد: $reg أو راسلنا support@tahfidh.ipickhost.com", 'buyer', $reg, 'إنشاء حساب');
-        notifyAdmins('subs', 'دفعة بلا حساب مطابق', 'دفعة بلا حساب مطابق', ['بريد الدفع' => $email, 'الباقة' => $pn], 'أُرسلت للمشتري رسالة بالتسجيل بنفس البريد. فعّل اشتراكه يدوياً من الاشتراكات بعد إنشاء حسابه.');
+        sendNotice($email, 'تم تفعيل اشتراكك في صاحب القرآن', 'تم تفعيل اشتراكك ✅', '<p style="margin:0 0 10px;">وصلنا دفعك وفُعِّلت الباقة على حسابك تلقائياً.</p>' . mailBox(['الباقة' => $pn, 'الحساب' => $email]) . '<p style="margin:0;color:#6b7d75;font-size:13px;">ادخل بنفس بريدك وكلمة مرورك في المنصة.</p>' . gatewayNote(), "تم تفعيل اشتراكك ($pn). ادخل من: $site", 'buyer', $site, 'الدخول إلى المنصة');
+    } elseif (str_starts_with($res, 'no-account') && $pk !== '') {
+        $reg = 'https://tahfidh.ipickhost.com/app/?signup=1&pk=' . $pk;
+        sendNotice($email, 'أكمل تسجيلك في صاحب القرآن — باقتك جاهزة', 'شكراً لك، دفعك وصلنا 🌿', '<p style="margin:0 0 10px;">باقتك المدفوعة جاهزة وتنتظرك. كل ما عليك إنشاء حسابك (اسم وكلمة مرور)، وتُفعَّل الباقة <b>تلقائياً</b> بمجرد التسجيل، بدون انتظار موافقة.</p>' . mailBox(['الباقة' => $pn, 'البريد' => $email]) . '<p style="margin:0;color:#6b7d75;font-size:13px;">الرابط خاص بك ويعمل مرة واحدة. ثم تدخل دائماً ببريدك وكلمة المرور التي تختارها.</p>' . gatewayNote(), "باقتك ($pn) جاهزة. أكمل تسجيلك بالرابط (خاص بك): $reg — Hotmart بوابة دفع فقط، تجاهل رسائلها.", 'buyer', $reg, 'إكمال التسجيل وتفعيل الباقة');
+        notifyAdmins('subs', 'دفعة بانتظار تسجيل المشتري', 'دفعة بانتظار تسجيل المشتري', ['بريد الدفع' => $email, 'الباقة' => $pn], 'أُرسل للمشتري رابط تسجيل خاص، وتُفعَّل باقته تلقائياً عند تسجيله.');
     }
 }
-
 function mailHello(string $name): string { return '<p style="margin:0 0 8px;font-size:17px;font-weight:bold;color:#0b5d45;">مرحباً ' . h($name) . ' 🌿</p>'; }
 function mailBox(array $rows): string {
     $o = '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0;width:100%;border:1px solid #e8e2d3;border-radius:10px;font-size:14px;">'; $i = 0;
