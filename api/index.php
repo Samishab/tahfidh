@@ -685,7 +685,7 @@ try {
         $ins = db()->prepare('INSERT IGNORE INTO payment_events (provider,event_id,event_type,payload) VALUES (?,?,?,?)');
         $ins->execute(['hotmart', mb_substr($evid, 0, 120), $ev, mb_substr($raw, 0, 60000)]);
         if ($ins->rowCount() === 0) out(['ok' => true, 'duplicate' => true]);               // نفس الحدث وصل مرتين
-        $res = 'ignored'; $offer = (string)($pur['offer']['code'] ?? ''); $map = planCfg()['offers'][$offer] ?? null;
+        $res = 'ignored'; $offer = (string)($pur['offer']['code'] ?? ''); $map = planCfg()['offers'][$offer] ?? planFromName((string)(($x['subscription']['plan']['name'] ?? '') . ' ' . ($pur['offer']['name'] ?? '')));
         $sch = $email !== '' ? (int)q("SELECT school_id FROM users WHERE email=? AND school_id IS NOT NULL AND role IN ('school_admin','teacher') ORDER BY (role='school_admin') DESC LIMIT 1", [$email])->fetchColumn() : 0;
         $sck = (string)($pur['origin']['sck'] ?? ''); $spRow = null;
         if (preg_match('/^SPN(\d+)$/', $sck, $mm)) { $spRow = q('SELECT * FROM sponsor_pays WHERE id=?', [(int)$mm[1]])->fetch() ?: null; if ($spRow) $sch = (int)$spRow['school_id']; }
@@ -703,6 +703,7 @@ try {
             q("UPDATE subscriptions SET note='ألغى المشترك التجديد — يستمر حتى نهاية المدة' WHERE source='hotmart' AND ext_ref=?", [$ref]); $res = 'canceled';
         }
         if ($ev === 'PURCHASE_APPROVED' && $spRow && $spRow['status'] === 'started' && !str_starts_with($res, 'no-account') && $res !== 'ignored') { try { sponsorPaid($spRow, $tx, $email); $res .= '+sponsor'; } catch (Throwable $e) { $res .= '+sponsor-err'; } }
+        if ($ev === 'PURCHASE_APPROVED' && $email !== '' && $map) { try { buyerMail($email, $res, $map[0], $map[1]); } catch (Throwable $e) { } }
         q('UPDATE payment_events SET result=? WHERE provider=? AND event_id=?', [mb_substr($res, 0, 200), 'hotmart', mb_substr($evid, 0, 120)]);
         audit('hotmart_' . strtolower($ev), $res, 'school:' . $sch);
         out(['ok' => true]);

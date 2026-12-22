@@ -81,6 +81,27 @@ function sendNotice(string $to, string $subject, string $title, string $innerHtm
     $inner = $innerHtml . ($btnUrl !== '' ? mailBtn($btnUrl, $btnLabel) : '');
     return smtpSend($to, $subject, mailLayout($title, $inner, $title), $plain . mailPlainFoot(), $kind);
 }
+/** تحديد الباقة من اسم الخطة في Hotmart إن لم يطابق رمز العرض (مثلاً عند استخدام كوبون) */
+function planFromName(string $n): ?array {
+    $n = mb_strtolower($n);
+    $plan = (str_contains($n, 'مدرسة') || str_contains($n, 'school') || str_contains($n, 'جمعية')) ? 'school' : ((str_contains($n, 'معلم') || str_contains($n, 'teacher')) ? 'teacher' : '');
+    if ($plan === '') return null;
+    $per = (str_contains($n, 'سنوي') || str_contains($n, 'سنة') || str_contains($n, 'year') || str_contains($n, 'annual')) ? 'year' : ((str_contains($n, 'شهري') || str_contains($n, 'month')) ? 'month' : '');
+    return $per === '' ? null : [$plan, $per];
+}
+/** رسالة للمشتري من بريد المنصة: تأكيد التفعيل، أو توجيه لإنشاء حساب بنفس بريد الدفع */
+function buyerMail(string $email, string $res, string $plan, string $per): void {
+    if (!mailCfg()['enabled'] || !filter_var($email, FILTER_VALIDATE_EMAIL)) return;
+    $pn = sponsorPlanName($plan) . ' — ' . ($per === 'year' ? 'سنوي' : 'شهري'); $site = 'https://tahfidh.ipickhost.com/app/';
+    if (str_starts_with($res, 'activated') || str_starts_with($res, 'renewed')) {
+        sendNotice($email, 'تم تفعيل اشتراكك في صاحب القرآن', 'تم تفعيل اشتراكك ✅', mailHello('') . '<p style="margin:0 0 10px;">وصلنا دفعك وفُعِّلت الباقة على حسابك تلقائياً.</p>' . mailBox(['الباقة' => $pn, 'الحساب' => $email]) . '<p style="margin:0;color:#6b7d75;font-size:13px;">ادخل بنفس بريدك وكلمة مرورك في المنصة. لا حاجة لأي منطقة أعضاء أخرى.</p>', "تم تفعيل اشتراكك ($pn). ادخل من: $site", 'buyer', $site, 'الدخول إلى المنصة');
+    } elseif (str_starts_with($res, 'no-account')) {
+        $reg = 'https://tahfidh.ipickhost.com/app/?signup=1';
+        sendNotice($email, 'خطوة أخيرة لتفعيل اشتراكك في صاحب القرآن', 'وصلنا دفعك — بقيت خطوة واحدة', '<p style="margin:0 0 10px;">لم نجد في المنصة حساباً ببريد الدفع هذا:</p>' . mailBox(['بريد الدفع' => $email, 'الباقة' => $pn]) . '<p style="margin:0;">سجّل حسابك من الزر أدناه <b>بنفس هذا البريد</b>، وإن كان لك حساب ببريد آخر فراسلنا من زر «💡 اقتراح» داخل المنصة أو على support@tahfidh.ipickhost.com وسنفعّل اشتراكك فوراً.</p>', "وصلنا دفعك ($pn) لكن لا يوجد حساب ببريد الدفع $email. سجّل بنفس البريد: $reg أو راسلنا support@tahfidh.ipickhost.com", 'buyer', $reg, 'إنشاء حساب');
+        notifyAdmins('subs', 'دفعة بلا حساب مطابق', 'دفعة بلا حساب مطابق', ['بريد الدفع' => $email, 'الباقة' => $pn], 'أُرسلت للمشتري رسالة بالتسجيل بنفس البريد. فعّل اشتراكه يدوياً من الاشتراكات بعد إنشاء حسابه.');
+    }
+}
+
 function mailHello(string $name): string { return '<p style="margin:0 0 8px;font-size:17px;font-weight:bold;color:#0b5d45;">مرحباً ' . h($name) . ' 🌿</p>'; }
 function mailBox(array $rows): string {
     $o = '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0;width:100%;border:1px solid #e8e2d3;border-radius:10px;font-size:14px;">'; $i = 0;
