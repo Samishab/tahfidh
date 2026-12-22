@@ -1371,5 +1371,10 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) naviga
     try { await refresh(); } catch { }
     render(); return;
   }
-  try { await refresh(); if (db.me) restoreNav(); } catch { } st.ready = true; render();
+  try { await refresh(); if (db.me) restoreNav(); } catch { }
+  // روابط «ابدأ مجاناً» من الموقع: /app/?signup=1 → فورم طلب التسجيل مباشرة (لغير المسجّلين)
+  if (!db.me && new URLSearchParams(location.search).get('signup') && (!st.site || st.site.reg_open !== false)) {
+    try { const r = await api('signup_token'); st.tk = r.tk; st.signupDone = false; st.view = 'signup'; } catch { }
+  }
+  st.ready = true; render();
 })();

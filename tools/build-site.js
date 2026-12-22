@@ -20,7 +20,7 @@ const foot = `</main><footer class="ft"><div class="wrap"><div class="ft-g"><div
 <div><b>المنصة</b><a href="/product.html">المنتج</a><a href="/pricing.html">الأسعار</a><a href="/app/">دخول التطبيق</a></div>
 <div><b>القانونية</b><a href="/legal.html#privacy">سياسة الخصوصية</a><a href="/legal.html#terms">الشروط والأحكام</a><a href="/legal.html#refund">سياسة الاسترداد</a></div>
 <div><b>تواصل</b><a href="/contact.html">نموذج التواصل</a><a href="/sponsor.html">اكفل حلقة</a></div></div><p class="cp">© ${NAME} — لخدمة القرآن وأهله</p></div></footer></body></html>`;
-const cta = `<section class="sec alt"><div class="wrap c"><h2>ابدأ مجاناً اليوم</h2><p>سجّل حلقتك في دقائق، وابدأ التسميع من جوالك.</p><a class="btn" href="/app/">ابدأ مجاناً</a></div></section>`;
+const cta = `<section class="sec alt"><div class="wrap c"><h2>ابدأ مجاناً اليوم</h2><p>سجّل حلقتك في دقائق، وابدأ التسميع من جوالك.</p><a class="btn" href="/app/?signup=1">ابدأ مجاناً</a></div></section>`;
 const faq = items => `<div class="faq">${items.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>`;
 const FAQ = [
   ['ماذا يحدث لبياناتي إن انتهى اشتراكي؟', 'لا نحذف شيئاً. تبقى بياناتك كاملة، وتعود إلى الباقة المجانية. وإن تجاوزتَ حدودها فلا يمكنك إضافة جديد حتى تُرقّي أو تقلّل، مع بقاء التسميع والحضور والتصدير متاحاً.'],
@@ -32,7 +32,7 @@ const FAQ = [
   ['كيف يعمل الدفع؟', 'بالدولار الأمريكي: بطاقة ائتمانية أو PayPal أو Apple Pay أو Google Pay.']];
 const price = () => `<div class="seg" role="group" aria-label="دورة الدفع"><button class="on" data-p="month">شهري</button><button data-p="year">سنوي — شهران مجاناً</button></div>
 <div class="plans">
-<article class="plan"><h3>مجانية</h3><div class="pr"><b>$0</b></div><ul><li>حلقة واحدة</li><li>حتى 10 طلاب</li><li>كل الميزات: تسميع وحضور وتقارير وشهادات</li></ul><a class="btn ghost" href="/app/">ابدأ مجاناً</a></article>
+<article class="plan"><h3>مجانية</h3><div class="pr"><b>$0</b></div><ul><li>حلقة واحدة</li><li>حتى 10 طلاب</li><li>كل الميزات: تسميع وحضور وتقارير وشهادات</li></ul><a class="btn ghost" href="/app/?signup=1">ابدأ مجاناً</a></article>
 <article class="plan"><h3>معلم</h3><div class="pr"><b data-m="5" data-y="51">$5</b><small data-u>/ شهر</small></div><ul><li>3 حلقات</li><li>حتى 40 طالباً</li><li>كل الميزات: تسميع وحضور وتقارير وشهادات</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=1x74nv4u" data-hy="https://pay.hotmart.com/E109041744T?off=nxm8m9pn" href="https://pay.hotmart.com/E109041744T?off=1x74nv4u" rel="noopener">اشترك الآن</a></article>
 <article class="plan hot"><span class="tag">الأكثر اختياراً</span><h3>مدرسة / جمعية</h3><div class="pr"><b data-m="26" data-y="264">$26</b><small data-u>/ شهر</small></div><ul><li>20 حلقة و10 معلمين</li><li>حتى 200 طالب</li><li>حسابات لأولياء الأمور والطلاب</li><li>كل الميزات</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=v9of8ex3" data-hy="https://pay.hotmart.com/E109041744T?off=1foiidlt" href="https://pay.hotmart.com/E109041744T?off=v9of8ex3" rel="noopener">اشترك الآن</a></article>
 <article class="plan"><h3>مؤسسات</h3><div class="pr"><b>تواصل معنا</b></div><ul><li>غير محدود</li><li>تخصيص حسب الحاجة</li></ul><a class="btn ghost" href="/contact.html?t=enterprise">تواصل معنا</a></article></div>
@@ -42,7 +42,7 @@ const feat = [['📖', 'تسميع يومي', 'سجّل الحفظ والمرا�
 const pages = {};
 pages['index.html'] = head(`${NAME} — أدر حلقتك بسهولة`, 'منصة عربية لإدارة حلقات تحفيظ القرآن: تسميع وحضور وتقارير وشهادات. ابدأ مجاناً.', 'index.html') + `
 <section class="hero"><div class="wrap hero-in"><div><h1>أدر حلقتك بسهولة… وخلّ همّك في التسميع</h1><p>تسميع يومي وتتبع لموضع كل طالب في المصحف، وتحضير سريع، وتقارير جاهزة للطباعة، من جوالك ودون دفاتر ورقية.</p>
-<div class="acts"><a class="btn" href="/app/">ابدأ مجاناً</a><a class="btn ghost" href="/product.html">شاهد العرض</a></div></div>
+<div class="acts"><a class="btn" href="/app/?signup=1">ابدأ مجاناً</a><a class="btn ghost" href="/product.html">شاهد العرض</a></div></div>
 <img class="shot hero-shot" src="shots/recite.jpg" width="410" height="842" alt="شاشة تسجيل التسميع في تطبيق صاحب القرآن"></div></section>
 <section class="sec"><div class="wrap"><h2>المشكلة التي نحلّها</h2><div class="grid4"><div class="card"><h3>📒 دفاتر ورقية</h3><p>تتبعثر وتضيع مع الوقت.</p></div><div class="card"><h3>📍 ضياع موضع الطالب</h3><p>أين وقف؟ وماذا راجع؟</p></div><div class="card"><h3>✍ تقارير بخط اليد</h3><p>ساعات كل أسبوع.</p></div><div class="card"><h3>👪 ولي أمر لا يعرف المستوى</h3><p>دون متابعة واضحة لابنه.</p></div></div></div></section>
 <section class="sec alt"><div class="wrap"><h2>المزايا</h2><div class="grid4">${feat.map(f => `<div class="card"><h3>${f[0]} ${f[1]}</h3><p>${f[2]}</p></div>`).join('')}</div></div></section>
@@ -50,7 +50,7 @@ pages['index.html'] = head(`${NAME} — أدر حلقتك بسهولة`, 'منص
 <section class="sec alt"><div class="wrap"><h2>ابدأ في 3 خطوات</h2><ol class="steps"><li><b>سجّل</b> حسابك مجاناً.</li><li><b>أضف</b> حلقتك وطلابك.</li><li><b>ابدأ</b> التسميع والتحضير.</li></ol></div></section>
 <section class="sec"><div class="wrap"><h2>الأسعار</h2>${price()}<p class="c"><a href="/pricing.html">تفاصيل الباقات والمقارنة ←</a></p></div></section>
 <section class="sec alt" id="waqf"><div class="wrap narrow"><h2>لماذا مجاني في البداية؟</h2><p>«صاحب القرآن» منصة لخدمة القرآن وأهله، وأساس الخدمة مجاني دائماً: التسميع والحضور. وتتيح الاشتراكات تغطية تكاليف الخوادم والتطوير لتستمر المنصة.</p>
-<p><b>اكفل حلقة:</b> الحلقات التي تحتاج دعماً تسجّل مجاناً وتطلب الكفالة، فيختار من يرغب حلقةً ويكفل اشتراكها في المنصة. الكفالة تغطي <b>اشتراك المنصة فقط</b>.</p><div class="acts"><a class="btn" href="/sponsor.html">اكفل حلقة</a><a class="btn ghost" href="/app/">سجّل حلقتك</a></div></div></section>
+<p><b>اكفل حلقة:</b> الحلقات التي تحتاج دعماً تسجّل مجاناً وتطلب الكفالة، فيختار من يرغب حلقةً ويكفل اشتراكها في المنصة. الكفالة تغطي <b>اشتراك المنصة فقط</b>.</p><div class="acts"><a class="btn" href="/sponsor.html">اكفل حلقة</a><a class="btn ghost" href="/app/?signup=1">سجّل حلقتك</a></div></div></section>
 <section class="sec"><div class="wrap narrow"><h2>أسئلة شائعة</h2>${faq(FAQ)}</div></section>` + cta + script + foot;
 pages['pricing.html'] = head(`الأسعار — ${NAME}`, 'باقات مجانية ومدفوعة لإدارة حلقات التحفيظ، شهرية أو سنوية.', 'pricing.html') + `
 <section class="sec"><div class="wrap"><h1>الأسعار</h1><p class="c">ابدأ مجاناً وارتقِ حين تحتاج. التسميع والحضور مجانيان دائماً.</p>${price()}</div></section>
@@ -94,7 +94,7 @@ const footEn = `</main><footer class="ft"><div class="wrap"><div class="ft-g"><d
 <div><b>Platform</b><a href="/en/product.html">Product</a><a href="/en/pricing.html">Pricing</a><a href="/app/">Open the app</a></div>
 <div><b>Legal</b><a href="/legal.html#privacy">Privacy policy (Arabic)</a><a href="/legal.html#terms">Terms (Arabic)</a><a href="/legal.html#refund">Refund policy (Arabic)</a></div>
 <div><b>Contact</b><a href="/en/contact.html">Contact form</a><a href="/en/sponsor.html">Sponsor a halaqa</a></div></div><p class="cp">© ${NAME_EN} — in service of the Quran and its people</p></div></footer></body></html>`;
-const ctaEn = `<section class="sec alt"><div class="wrap c"><h2>Start free today</h2><p>Register your halaqa in minutes and start recording recitation from your phone.</p><a class="btn" href="/app/">Start free</a></div></section>`;
+const ctaEn = `<section class="sec alt"><div class="wrap c"><h2>Start free today</h2><p>Register your halaqa in minutes and start recording recitation from your phone.</p><a class="btn" href="/app/?signup=1">Start free</a></div></section>`;
 const FAQ_EN = [
   ['What happens to my data if my subscription ends?', 'We never delete anything. Your data stays complete and you return to the free plan. If you exceed its limits you cannot add new items until you upgrade or reduce, while recitation, attendance and export remain available.'],
   ['Can I cancel at any time?', 'Yes, from the subscription-management link in the payment confirmation email sent to you; your subscription continues until the end of the paid period.'],
@@ -104,7 +104,7 @@ const FAQ_EN = [
   ['How does payment work?', 'In US dollars: credit card, PayPal, Apple Pay or Google Pay.']];
 const priceEn = () => `<div class="seg" role="group" aria-label="Billing period"><button class="on" data-p="month">Monthly</button><button data-p="year">Yearly — 2 months free</button></div>
 <div class="plans">
-<article class="plan"><h3>Free</h3><div class="pr"><b>$0</b></div><ul><li>1 halaqa</li><li>Up to 10 students</li><li>All features: recitation, attendance, reports, certificates</li></ul><a class="btn ghost" href="/app/">Start free</a></article>
+<article class="plan"><h3>Free</h3><div class="pr"><b>$0</b></div><ul><li>1 halaqa</li><li>Up to 10 students</li><li>All features: recitation, attendance, reports, certificates</li></ul><a class="btn ghost" href="/app/?signup=1">Start free</a></article>
 <article class="plan"><h3>Teacher</h3><div class="pr"><b data-m="5" data-y="51">$5</b><small data-u>/ month</small></div><ul><li>3 halaqat</li><li>Up to 40 students</li><li>All features: recitation, attendance, reports, certificates</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=1x74nv4u" data-hy="https://pay.hotmart.com/E109041744T?off=nxm8m9pn" href="https://pay.hotmart.com/E109041744T?off=1x74nv4u" rel="noopener">Subscribe</a></article>
 <article class="plan hot"><span class="tag">Most popular</span><h3>School / Association</h3><div class="pr"><b data-m="26" data-y="264">$26</b><small data-u>/ month</small></div><ul><li>20 halaqat and 10 teachers</li><li>Up to 200 students</li><li>Parent and student accounts</li><li>All features</li></ul><a class="btn buy" data-hm="https://pay.hotmart.com/E109041744T?off=v9of8ex3" data-hy="https://pay.hotmart.com/E109041744T?off=1foiidlt" href="https://pay.hotmart.com/E109041744T?off=v9of8ex3" rel="noopener">Subscribe</a></article>
 <article class="plan"><h3>Institutions</h3><div class="pr"><b>Contact us</b></div><ul><li>Unlimited</li><li>Customized to your needs</li></ul><a class="btn ghost" href="/en/contact.html?t=enterprise">Contact us</a></article></div>
@@ -114,7 +114,7 @@ const featEn = [['📖', 'Daily recitation', 'Record memorization and review; th
 const pagesEn = {};
 pagesEn['index.html'] = headEn(`${NAME_EN} — Run your halaqa with ease`, 'An Arabic-first platform for Quran halaqa management: recitation, attendance, reports and certificates. Start free.', 'index.html') + `
 <section class="hero"><div class="wrap hero-in"><div><h1>Run your halaqa with ease… and focus on recitation</h1><p>Daily recitation with each student’s exact place in the Mushaf, quick attendance, and print-ready reports — from your phone, with no paper notebooks.</p>
-<div class="acts"><a class="btn" href="/app/">Start free</a><a class="btn ghost" href="/en/product.html">See how it works</a></div></div>
+<div class="acts"><a class="btn" href="/app/?signup=1">Start free</a><a class="btn ghost" href="/en/product.html">See how it works</a></div></div>
 <img class="shot hero-shot" src="/shots/recite.jpg" width="410" height="842" alt="Recitation entry screen in the app"></div></section>
 <section class="sec"><div class="wrap"><h2>The problem we solve</h2><div class="grid4"><div class="card"><h3>📒 Paper notebooks</h3><p>They get scattered and lost over time.</p></div><div class="card"><h3>📍 Losing the student’s place</h3><p>Where did they stop? What did they review?</p></div><div class="card"><h3>✍ Handwritten reports</h3><p>Hours every week.</p></div><div class="card"><h3>👪 Parents in the dark</h3><p>No clear follow-up on their child.</p></div></div></div></section>
 <section class="sec alt"><div class="wrap"><h2>Features</h2><div class="grid4">${featEn.map(f => `<div class="card"><h3>${f[0]} ${f[1]}</h3><p>${f[2]}</p></div>`).join('')}</div></div></section>
