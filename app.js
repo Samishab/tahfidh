@@ -333,7 +333,7 @@ function feedbackForm() {
     <div><label class="f">الاسم <span class="hint">(اختياري)</span></label><input name="name" maxlength="120" value="${esc(me ? me.name : '')}"></div>
     <div><label class="f">البريد الإلكتروني <span class="hint">(اختياري، إن أردت رداً)</span></label><input name="email" type="email" inputmode="email" autocapitalize="off" value="${esc((me && me.email) || '')}"></div>
     <div><label class="f">رسالتك</label><textarea name="message" rows="5" minlength="10" maxlength="2000" required placeholder="اكتب رأيك أو اقتراحك أو مشكلتك..."></textarea></div>
-    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <input class="hp" name="hpx" tabindex="-1" autocomplete="off" aria-hidden="true">
     <button class="btn block gold">إرسال</button>
   </form>`;
 }
@@ -1037,7 +1037,18 @@ function resizeLogo(file) {
 }
 
 /* ---------- الرسم ---------- */
+/* hCaptcha في نماذج الزائر غير المسجّل (تواصل وتسجيل) */
+let HCL = 0;
+function hcTok(f) { try { return f._hc !== undefined && window.hcaptcha ? window.hcaptcha.getResponse(f._hc) : ''; } catch { return ''; } }
+function hcMount() {
+  const site = st.site && st.site.captcha && st.site.captcha.site; if (!site || db.me) return;
+  if (!HCL) { HCL = 1; const sc = document.createElement('script'); sc.src = 'https://js.hcaptcha.com/1/api.js?render=explicit'; sc.async = true; sc.onload = hcMount; document.head.appendChild(sc); return; }
+  if (!window.hcaptcha) return;
+  ['signupform', 'fbform'].forEach(id => { const f = document.getElementById(id); if (!f || f.querySelector('.h-captcha')) return;
+    const d = document.createElement('div'); d.className = 'h-captcha'; d.style.margin = '10px 0'; const b = f.querySelector('button:not([type=button])'); b.parentNode.insertBefore(d, b); f._hc = window.hcaptcha.render(d, { sitekey: site }); });
+}
 function render() {
+  setTimeout(hcMount, 0);
   const fa = document.activeElement && document.activeElement.id;
   try { document.title = (db.me ? brand() : platformBrand()).name; } catch { }
   if (!st.ready) { $('#app').innerHTML = `<div class="auth"><div class="brand">${logoImg()}<h1>${esc(platformBrand().name)}</h1><p>جارٍ التحميل...</p></div></div>`; return; }
@@ -1267,7 +1278,7 @@ document.addEventListener('submit', run(async e => {
     const r = await api('email_confirm', { email: st.emv.email, code: f.code.value }); db.me.email = r.email; st.emv = null; render(); toast('تم حفظ بريدك ✔'); return;
   }
   if (f.id === 'fbform') {
-    await api('feedback_send', { kind: f.kind.value, name: f.name.value, email: f.email.value, message: f.message.value, website: f.website.value, tk: st.tk });
+    await api('feedback_send', { kind: f.kind.value, name: f.name.value, email: f.email.value, message: f.message.value, website: f.hpx.value, tk: st.tk, hc: hcTok(f) });
     if (st.view === 'about') { st.fbDone = true; render(); toast('وصلتنا رسالتك، جزاك الله خيراً ✔'); } else if (db.me) { closeModal(); toast('وصلتنا رسالتك، جزاك الله خيراً ✔'); } else { st.fbDone = true; render(); }
     return;
   }
@@ -1287,7 +1298,7 @@ document.addEventListener('submit', run(async e => {
   if (f.id === 'signupform') {
     if (f.pw.value !== f.pw2.value) return toast('كلمتا المرور غير متطابقتين');
     await api('signup_request', { role: f.role.value, name: f.name.value, email: f.email.value, phone: f.phone.value, password: f.pw.value,
-      school_name: f.sname.value, website: f.hpx.value, tk: st.tk, sp_want: !!(f.sp_want && f.sp_want.checked), sp_plan: f.sp_plan ? f.sp_plan.value : '', sp_about: f.sp_about ? f.sp_about.value : '', pk: st.pend ? st.pk : '' });
+      school_name: f.sname.value, website: f.hpx.value, tk: st.tk, hc: hcTok(f), sp_want: !!(f.sp_want && f.sp_want.checked), sp_plan: f.sp_plan ? f.sp_plan.value : '', sp_about: f.sp_about ? f.sp_about.value : '', pk: st.pend ? st.pk : '' });
     st.signupDone = true; render(); return;
   }
   if (f.id === 'certform') {

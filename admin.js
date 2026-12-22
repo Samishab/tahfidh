@@ -104,6 +104,14 @@ function secPlatform() {
   const S = st.adm.settings; if (!S) return admLoading(); if (S.error) return admErr(S);
   const p = S.platform, logo = st.tmpPlat !== undefined ? st.tmpPlat : p.platform_logo;
   return `
+  <div class="card"><h3>🛡 التحقق من الروبوتات (hCaptcha)</h3>
+    <p class="hint" style="margin-top:0">يُطلب من الزائر غير المسجّل في نموذج التواصل والكفالة والتسجيل الجديد. أنشئ مفتاحاً لنطاق هذا الموقع من لوحة hCaptcha، وضع هنا المفتاح العام والسري. السري لا يُعرض بعد الحفظ.</p>
+    <form id="adm_captcha" class="gap">
+      ${sw('captcha_on', 'تفعيل التحقق', (S.captcha || {}).captcha_on === '1')}
+      <div><label class="f">المفتاح العام (Site Key)</label><input name="captcha_site" dir="ltr" value="${esc((S.captcha || {}).captcha_site)}" maxlength="80" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></div>
+      <div><label class="f">المفتاح السري (Secret) ${(S.captcha || {}).secret_set ? '<span class="hint">— محفوظ؛ اتركه فارغاً للإبقاء عليه</span>' : ''}</label><input name="captcha_secret" type="password" dir="ltr" autocomplete="off" maxlength="200"></div>
+      <button class="btn block">حفظ</button>
+    </form></div>
   <div class="card"><h3>🤝 كفالة الحلقات</h3>
     <form id="adm_sponsor" class="gap">
       ${sw('sponsor_enabled', 'تفعيل صفحة كفالة الحلقات (إيقافها يخفي الصفحة ويمنع الطلبات الجديدة)', (S.sponsor || {}).sponsor_enabled !== '0')}
@@ -218,6 +226,8 @@ document.addEventListener('submit', async e => {
       await api('aff_link', { school_id: +f.elements.school_id.value, affiliate_id: +f.elements.affiliate_id.value || 0 }); st.adm.aff = null;
     } else if (f.id === 'adm_billing') {
       await api('settings_save', { group: 'billing', values: { hottok: f.elements.hottok.value } }); f.elements.hottok.value = ''; toast('تم حفظ الرمز ✔'); await refresh();
+    } else if (f.id === 'adm_captcha') {
+      await api('settings_save', { group: 'captcha', values: { captcha_on: ck('captcha_on'), captcha_site: f.elements.captcha_site.value, captcha_secret: f.elements.captcha_secret.value } }); f.elements.captcha_secret.value = ''; toast('تم الحفظ ✔'); await refresh();
     } else if (f.id === 'adm_sponsor') {
       await api('settings_save', { group: 'sponsor', values: { sponsor_enabled: ck('sponsor_enabled'), sponsor_show_country: ck('sponsor_show_country') } }); toast('تم الحفظ ✔'); await refresh();
     } else if (f.id === 'adm_platform') {

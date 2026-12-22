@@ -433,6 +433,17 @@ function phoneTaken(string $phone, int $exceptId = 0): bool {
     foreach (q("SELECT id,phone FROM users WHERE phone IS NOT NULL AND phone<>'' AND id<>?", [$exceptId])->fetchAll() as $x) if (substr(preg_replace('/\D/', '', $x['phone']), -9) === $t) return true;
     return false;
 }
+/** hCaptcha: يُفرض إن فعّله المدير وأُدخل المفتاحان؛ لا يُطلب من المستخدم المسجّل دخوله */
+function captchaActive(): bool { return cfgv('captcha_on') === '1' && cfgv('captcha_site') !== '' && setting('captcha_secret') !== ''; }
+function captchaCheck(array $b): void {
+    if (!captchaActive() || user()) return;
+    $resp = (string)($b['hc'] ?? ''); if (strlen($resp) < 20) fail('أكمل خانة «أنا لست روبوتاً» ثم أعد الإرسال', 400);
+    $post = http_build_query(['secret' => decSecret(setting('captcha_secret')), 'response' => $resp, 'sitekey' => cfgv('captcha_site'), 'remoteip' => ip()]); $r = false;
+    if (function_exists('curl_init')) { $c = curl_init('https://api.hcaptcha.com/siteverify'); curl_setopt_array($c, [CURLOPT_POST => 1, CURLOPT_POSTFIELDS => $post, CURLOPT_RETURNTRANSFER => 1, CURLOPT_TIMEOUT => 8]); $r = curl_exec($c); }
+    else $r = @file_get_contents('https://api.hcaptcha.com/siteverify', false, stream_context_create(['http' => ['method' => 'POST', 'header' => "Content-Type: application/x-www-form-urlencoded\r\n", 'content' => $post, 'timeout' => 8]]));
+    $j = $r ? json_decode((string)$r, true) : null;
+    if (!is_array($j) || empty($j['success'])) fail('تعذّر التحقق من أنك لست روبوتاً، أعد المحاولة', 400);
+}
 function normUser(string $s): string { return mb_strtolower(trim($s)); }
 require __DIR__ . '/mail.php';
 
@@ -729,6 +740,7 @@ try {
         ensureBilling(); $b = body(); if (!empty($b['website'])) out(['ok' => true]);
         if (cfgv('sponsor_enabled') !== '1') fail('الكفالة متوقفة حالياً');
         $tk = (int)($b['tk'] ?? 0); if ($tk <= 0 || time() - $tk < 2 || time() - $tk > 172800) fail('أعد المحاولة');
+        captchaCheck($b);
         if ((int)q('SELECT COUNT(*) FROM sponsor_pays WHERE ip=? AND created_at > NOW() - INTERVAL 1 HOUR', [ip()])->fetchColumn() >= 15) fail('محاولات كثيرة، حاول لاحقاً', 429);
         $r = q("SELECT r.*, s.name sname FROM sponsor_requests r JOIN schools s ON s.id=r.school_id WHERE r.id=? AND r.status='open' AND s.active=1", [(int)($b['req_id'] ?? 0)])->fetch();
         if (!$r) fail('هذه الحلقة لم تعد متاحة للكفالة', 404);
@@ -1517,6 +1529,7 @@ try {
         if (cfgv('reg_open') !== '1' && !$hpPk) fail('التسجيل الجديد متوقف حالياً', 403);
         $tk = (int)($b['tk'] ?? 0);
         if ($tk <= 0 || time() - $tk < 3 || time() - $tk > 172800) fail('أعد المحاولة');
+        if (!$hpPk) captchaCheck($b);
         if ((int)q('SELECT COUNT(*) FROM signup_requests WHERE ip=? AND created_at > NOW() - INTERVAL 1 HOUR', [ip()])->fetchColumn() >= 3)
             fail('وصلتنا طلباتك، انتظر الموافقة', 429);
         if ((int)q('SELECT COUNT(*) FROM signup_requests')->fetchColumn() >= 300) fail('الطلبات ممتلئة حالياً، تواصل مع الإدارة', 429);
@@ -1699,7 +1712,7 @@ try {
     /* ----- معلومات عامة قبل الدخول (الشارة، طرق الدخول، التسجيل) ----- */
     case 'site_info':
         out(['brand' => ['name' => cfgv('platform_name'), 'tagline' => cfgv('platform_tagline'), 'logo' => cfgv('platform_logo'), 'waqf' => cfgv('platform_waqf'), 'about' => cfgv('about_text')], 'beta' => ['badge' => cfgv('beta_badge'), 'note' => cfgv('beta_note')], 'reg_open' => cfgv('reg_open') === '1',
-            'methods' => ['password' => cfgv('login_password') === '1', 'email' => cfgv('login_otp_email') === '1' && mailCfg()['enabled'],
+            'captcha' => captchaActive() ? ['site' => cfgv('captcha_site')] : null, 'methods' => ['password' => cfgv('login_password') === '1', 'email' => cfgv('login_otp_email') === '1' && mailCfg()['enabled'],
                 'wa' => cfgv('login_otp_wa') === '1' && cfgv('gw_wa_on') === '1', 'sms' => cfgv('login_otp_sms') === '1' && cfgv('gw_sms_on') === '1']]);
 
     /* ----- تواصل واقتراحات (عام) ----- */
@@ -1709,6 +1722,7 @@ try {
         if (!empty($b['website'])) out(['ok' => true]);                       // فخ للروبوتات (حقل مخفي)
         $tk = (int)($b['tk'] ?? 0);
         if ($tk <= 0 || time() - $tk < 3 || time() - $tk > 172800) fail('أعد المحاولة');
+        captchaCheck($b);
         if ((int)q('SELECT COUNT(*) FROM feedback WHERE ip=? AND created_at > NOW() - INTERVAL 1 HOUR', [ip()])->fetchColumn() >= 5) fail('وصلتنا رسائلك، شكراً لك. حاول لاحقاً', 429);
         if ((int)q('SELECT COUNT(*) FROM feedback')->fetchColumn() >= 3000) fail('صندوق الرسائل ممتلئ حالياً', 429);
         $kind = in_array($b['kind'] ?? '', ['contact', 'suggestion', 'issue', 'praise', 'enterprise'], true) ? $b['kind'] : 'contact';
@@ -1763,7 +1777,7 @@ try {
         need('admin'); $g = fn(array $ks) => array_combine($ks, array_map('cfgv', $ks));
         $gw = fn($c) => ['on' => cfgv("gw_{$c}_on") === '1', 'url' => cfgv("gw_{$c}_url"), 'method' => cfgv("gw_{$c}_method"), 'body' => cfgv("gw_{$c}_body"), 'has_headers' => decSecret(cfgv("gw_{$c}_headers")) !== ''];
         out(['billing' => ['hottok_set' => setting('hotmart_hottok') !== '', 'hint' => setting('hotmart_hint')], 'auth' => $g(['reg_open', 'login_password', 'login_otp_email', 'login_otp_wa', 'login_otp_sms', 'otp_ttl', 'otp_max_attempts', 'otp_cooldown', 'otp_hour_limit', 'otp_message', 'phone_cc']),
-            'sponsor' => $g(['sponsor_enabled', 'sponsor_show_country']), 'platform' => $g(['platform_name', 'platform_tagline', 'platform_waqf', 'about_text', 'contact_email', 'platform_logo', 'beta_badge', 'beta_note', 'week_start', 'announce_on', 'announce_title', 'announce_text', 'announce_audience']), 'wa' => $gw('wa'), 'sms' => $gw('sms')]);
+            'sponsor' => $g(['sponsor_enabled', 'sponsor_show_country']), 'captcha' => $g(['captcha_on', 'captcha_site']) + ['secret_set' => setting('captcha_secret') !== ''], 'platform' => $g(['platform_name', 'platform_tagline', 'platform_waqf', 'about_text', 'contact_email', 'platform_logo', 'beta_badge', 'beta_note', 'week_start', 'announce_on', 'announce_title', 'announce_text', 'announce_audience']), 'wa' => $gw('wa'), 'sms' => $gw('sms')]);
     }
     case 'settings_save': {
         need('admin'); $b = body(); $grp = (string)($b['group'] ?? ''); $v = is_array($b['values'] ?? null) ? $b['values'] : [];
@@ -1792,6 +1806,10 @@ try {
             if ($url !== '' && !preg_match('#^https?://[^\s]+$#i', $url)) fail('رابط البوابة غير صحيح');
             $set = ["gw_{$grp}_on" => $bool('on'), "gw_{$grp}_url" => $url, "gw_{$grp}_method" => $m, "gw_{$grp}_body" => mb_substr((string)($v['body'] ?? ''), 0, 2000)];
             $hd = (string)($v['headers'] ?? ''); if (!empty($v['clear_headers'])) $set["gw_{$grp}_headers"] = ''; elseif (trim($hd) !== '') $set["gw_{$grp}_headers"] = encSecret(mb_substr($hd, 0, 2000));
+        } elseif ($grp === 'captcha') {
+            $site = trim((string)($v['captcha_site'] ?? '')); if ($site !== '' && !preg_match('/^[A-Za-z0-9-]{8,80}$/', $site)) fail('المفتاح العام غير صحيح');
+            $set = ['captcha_on' => $bool('captcha_on'), 'captcha_site' => $site]; $sec = trim((string)($v['captcha_secret'] ?? ''));
+            if (!empty($v['clear_secret'])) $set['captcha_secret'] = ''; elseif ($sec !== '') $set['captcha_secret'] = encSecret(mb_substr($sec, 0, 200));
         } elseif ($grp === 'billing') {
             $ht = trim((string)($v['hottok'] ?? '')); if ($ht === '') fail('الصق رمز hottok');
             $set = ['hotmart_hottok' => encSecret(mb_substr($ht, 0, 200)), 'hotmart_hint' => '…' . mb_substr($ht, -3)];
