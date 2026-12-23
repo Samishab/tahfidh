@@ -1133,5 +1133,6 @@
  "ما قبل التاريخ لا يُحتسب حضوراً ولا غياباً. تاريخ الحلقة الفارغ يعني أنه مثل تاريخ المدرسة.": "Days before this date count neither as attendance nor absence. An empty halaqa date means same as the school date.",
  "🆕 {} طالب لم يكونوا قد التحقوا في هذا التاريخ — لا يُحتسبون.": "🆕 {} students had not joined yet on this date — not counted.",
  "🆕 لم يلتحق بعد (التحاقه {})": "🆕 Not joined yet (joined {})",
- "لا طلاب للتحضير في هذا اليوم": "No students to take attendance for on this day"
+ "لا طلاب للتحضير في هذا اليوم": "No students to take attendance for on this day",
+ "— لا يوجد تسجيل أو قبل الالتحاق": "— No record, or before joining"
 }
