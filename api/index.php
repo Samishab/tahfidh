@@ -141,6 +141,12 @@ function isHafiz(array $s): bool {
 function ensureAtt(): void {
     q("CREATE TABLE IF NOT EXISTS attendance (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, student_id INT UNSIGNED NOT NULL, school_id INT UNSIGNED NULL, att_date DATE NOT NULL, session VARCHAR(40) NOT NULL DEFAULT '', status ENUM('present','absent','late') NOT NULL DEFAULT 'present', arrive CHAR(5) NULL, leave_t CHAR(5) NULL, lesson TINYINT(1) NULL, review TINYINT(1) NULL, disc TINYINT(1) NULL, score DECIMAL(4,1) NULL, note VARCHAR(200) NOT NULL DEFAULT '', created_by INT UNSIGNED NULL, updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, UNIQUE KEY uq_att (student_id, att_date, session), KEY d (att_date)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 }
+/* تاريخ التحاق الطالب بالمدرسة والحلقة: ما قبله لا يُحتسب حضوراً ولا غياباً. الفارغ = تاريخ إضافته للمنصة */
+function ensureJoin(): void {
+    static $done = false; if ($done) return; $done = true; if (setting('mig_join') === '1') return;
+    try { q('ALTER TABLE students ADD COLUMN join_school DATE NULL, ADD COLUMN join_halaqa DATE NULL'); } catch (Throwable $e) { if (!str_contains($e->getMessage(), 'Duplicate column')) throw $e; }
+    setSetting('mig_join', '1');
+}
 function ensureHq(): void {
     q("CREATE TABLE IF NOT EXISTS halaqat (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, school_id INT UNSIGNED NOT NULL, name VARCHAR(80) NOT NULL, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, deleted_at DATETIME NULL, deleted_by INT UNSIGNED NULL, KEY s (school_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     q("CREATE TABLE IF NOT EXISTS att_cfg (school_id INT UNSIGNED NOT NULL PRIMARY KEY, cfg TEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -332,7 +338,8 @@ function bootstrap(array $u): array {
     [$w, $p] = scope($u);
     $fs = $u['role'] === 'admin' ? (int)($_GET['school'] ?? 0) : 0;              // فلتر مدرسة للمدير: يُطبَّق في الخادم
     if ($fs) { $w = 'school_id=?'; $p = [$fs]; }
-    $students = q("SELECT id,name,grp,riwaya,program,hafiz,hafiz_where,hafiz_note,prior_mem,allow_hr,school_id,teacher_id,user_id FROM students WHERE $w ORDER BY name", $p)->fetchAll();
+    ensureJoin();
+    $students = q("SELECT join_school,join_halaqa,created_at,id,name,grp,riwaya,program,hafiz,hafiz_where,hafiz_note,prior_mem,allow_hr,school_id,teacher_id,user_id FROM students WHERE $w ORDER BY name", $p)->fetchAll();
     $ids = array_map(fn($s) => (int)$s['id'], $students);
     $in = $ids ? implode(',', $ids) : '0';
     $par = [];
@@ -342,7 +349,7 @@ function bootstrap(array $u): array {
     $pn = [];
     if (in_array($u['role'], ['admin', 'school_admin', 'teacher'], true))
         foreach (q("SELECT ps.student_id,x.name FROM parent_student ps JOIN users x ON x.id=ps.parent_id WHERE ps.student_id IN ($in) ORDER BY x.name")->fetchAll() as $r) $pn[(int)$r['student_id']][] = $r['name'];
-    $stOut = array_map(fn($s) => ['id' => (int)$s['id'], 'name' => $s['name'], 'group' => $s['grp'] ?? '', 'riwaya' => $s['riwaya'] ?? 'hafs', 'program' => $s['program'] ?? 'hifz', 'allowHr' => !empty($s['allow_hr']), 'hafiz' => (bool)($s['hafiz'] ?? 0),
+    $stOut = array_map(fn($s) => ['id' => (int)$s['id'], 'joinSchool' => $s['join_school'] ?: substr((string)$s['created_at'], 0, 10), 'joinHalaqa' => (string)($s['join_halaqa'] ?? ''), 'name' => $s['name'], 'group' => $s['grp'] ?? '', 'riwaya' => $s['riwaya'] ?? 'hafs', 'program' => $s['program'] ?? 'hifz', 'allowHr' => !empty($s['allow_hr']), 'hafiz' => (bool)($s['hafiz'] ?? 0),
         'priorMem' => json_decode($s['prior_mem'] ?? '', true) ?: null, 'hafizWhere' => $s['hafiz_where'] ?? '', 'hafizNote' => $s['hafiz_note'] ?? '', 'school_id' => $s['school_id'] ? (int)$s['school_id'] : null,
         'teacher_id' => $s['teacher_id'] ? (int)$s['teacher_id'] : null, 'user_id' => $s['user_id'] ? (int)$s['user_id'] : null,
         'parents' => $par[(int)$s['id']] ?? [], 'parent_names' => $pn[(int)$s['id']] ?? [], 'teachers' => $tch[(int)$s['id']] ?? []], $students);
@@ -1029,14 +1036,16 @@ try {
         $u = need('admin', 'school_admin', 'teacher'); ensureAtt(); $b = body();
         $date = validDate($b['date'] ?? null); if (!$date || $date > date('Y-m-d')) fail('التاريخ غير صحيح');
         $ses = mb_substr(trim((string)($b['session'] ?? '')), 0, 40);
+        ensureJoin();
         $rows = is_array($b['rows'] ?? null) ? $b['rows'] : []; if (!$rows || count($rows) > 500) fail('لا توجد بيانات');
         $tm = fn($v) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string)$v) ? (string)$v : null;
         $fl = fn($v) => $v === null || $v === '' ? null : (!empty($v) ? 1 : 0);
         db()->beginTransaction();
         try {
             foreach ($rows as $r) {
-                $sid = (int)($r['studentId'] ?? 0); $s = q('SELECT school_id FROM students WHERE id=?', [$sid])->fetch();
+                $sid = (int)($r['studentId'] ?? 0); $s = q('SELECT school_id,join_school,join_halaqa,created_at FROM students WHERE id=?', [$sid])->fetch();
                 if (!$s || !canSee($u, $sid)) fail('طالب غير صحيح', 403);
+                if ($date < max($s['join_school'] ?: substr((string)$s['created_at'], 0, 10), (string)($s['join_halaqa'] ?? ''))) continue;   // قبل التحاقه
                 $st = in_array($r['status'] ?? '', ['present', 'absent', 'late'], true) ? $r['status'] : 'present';
                 $away = $st === 'absent'; $sc = isset($r['score']) && $r['score'] !== '' ? max(0, min(100, round((float)$r['score'], 1))) : null;
                 q('INSERT INTO attendance (student_id,school_id,att_date,session,status,arrive,leave_t,lesson,review,disc,score,note,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -1236,6 +1245,8 @@ try {
         }
         if ($id) q('UPDATE students SET name=?, school_id=?, teacher_id=?, grp=?, program=?, hafiz=?, hafiz_where=?, hafiz_note=?, allow_hr=? WHERE id=?', [$name, $school, $teacher, $grp, $program, $hafiz, $hw, $hn, $allowHr, $id]);
         else { q('INSERT INTO students (name,school_id,teacher_id,grp,program,hafiz,hafiz_where,hafiz_note,allow_hr) VALUES (?,?,?,?,?,?,?,?,?)', [$name, $school, $teacher, $grp, $program, $hafiz, $hw, $hn, $allowHr]); $id = (int)db()->lastInsertId(); }
+        ensureJoin();
+        if (array_key_exists('join_school', $b)) q('UPDATE students SET join_school=?, join_halaqa=? WHERE id=?', [validDate((string)$b['join_school']), validDate((string)($b['join_halaqa'] ?? '')), $id]);
         q('DELETE FROM student_teacher WHERE student_id=?', [$id]);
         if (array_key_exists('prior_mem', $b)) {
             $pm = is_array($b['prior_mem']) ? $b['prior_mem'] : [];

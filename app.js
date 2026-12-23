@@ -673,6 +673,9 @@ function studentForm(s) {
     ${!s ? `<div><label class="f">قراءات / روايات أتمّها سابقاً <span class="hint">(اختياري)</span></label><div class="jamgrid">${QURRA.map(([, qn, rs]) => `<div style="padding:3px 0"><b style="color:var(--g1);font-size:13px">${qn}</b> ${rs.map(([k, n]) => `<label><input type="checkbox" name="prk" value="${k}"> ${n}</label>`).join('')}</div>`).join('')}</div>
       <input name="prior_where" maxlength="160" style="margin-top:8px" placeholder="عند من / أين أتمّها؟ (اختياري)"></div>` : ''}
     <div><label class="f">المجموعة / الحلقة <span class="hint">(اختياري)</span></label><input name="group" value="${esc(s?.group)}" placeholder="مثال: حلقة الفجر"></div>
+    <div class="row"><div><label class="f">تاريخ الالتحاق بالمدرسة</label><input type="date" name="join_school" value="${s ? s.joinSchool : today()}"></div>
+      <div><label class="f">تاريخ الالتحاق بالحلقة <span class="hint">(اختياري)</span></label><input type="date" name="join_halaqa" value="${esc(s?.joinHalaqa)}"></div></div>
+    <p class="hint" style="margin:-4px 0 0">ما قبل التاريخ لا يُحتسب حضوراً ولا غياباً. تاريخ الحلقة الفارغ يعني أنه مثل تاريخ المدرسة.</p>
     <div><label class="f">أولياء الأمور المرتبطون</label>
       ${parents.length ? `<div class="checks">${parents.map(p => `<label><input type="checkbox" name="par" value="${p.id}" ${s && s.parents.includes(p.id) ? 'checked' : ''}> ${esc(p.name)} <small class="hint">${esc(p.email || p.username)}</small>${s && s.parents.includes(p.id) && isMgr() ? ` <button type="button" class="btn light sm auto" data-act="edit-user" data-id="${p.id}">✏️ بياناته</button>` : ''}</label>`).join('')}</div>` : '<p class="hint">لا يوجد أولياء أمور مسجّلون بعد — أضف ولي الأمر هنا بالأسفل.</p>'}</div>
     <div id="np_box" class="gap" style="border:1.5px dashed var(--g2);border-radius:14px;padding:12px;background:var(--g3)"><label class="f" style="margin:0">➕ ولي أمر جديد <span class="hint">(بريده أو جواله — واحد منهما على الأقل. بالبريد يدخل برمز، وبالجوال تُعطى له كلمة مؤقتة)</span></label>
@@ -1337,7 +1340,7 @@ document.addEventListener('submit', run(async e => {
       new_parents: [...f.querySelectorAll('.np_row')].map(r => ({ name: r.querySelector('[name=np_name]').value.trim(), email: r.querySelector('[name=np_email]').value.trim(), phone: r.querySelector('[name=np_phone]').value.trim() })).filter(x => x.name || x.email), program: f.program.value, hafiz: f.hafiz.checked || f.program.value === 'qiraat', hafiz_where: f.hafwhere.value, hafiz_note: f.hafnote.value,
       prior_mem: { dir: f.pm_dir.value, surah: +f.pm_surah.value || 0, ayah: +f.pm_ayah.value || 0, juz: [...f.querySelectorAll('[name=pm_juz]:checked')].map(x => +x.value) },
       prior_list: [...f.querySelectorAll('[name=prk]:checked')].map(x => ({ kind: 'riwaya', riwayat: [x.value], label: RW[x.value].label })), prior_where: f.prior_where ? f.prior_where.value : '',
-      parent_ids: [...f.querySelectorAll('[name=par]:checked')].map(x => +x.value), login_username: f.login.value, student_email: f.semail.value, student_phone: f.sphone.value, allow_hr: !!(f.allow_hr && f.allow_hr.checked)
+      parent_ids: [...f.querySelectorAll('[name=par]:checked')].map(x => +x.value), login_username: f.login.value, student_email: f.semail.value, student_phone: f.sphone.value, join_school: f.join_school.value, join_halaqa: f.join_halaqa.value, allow_hr: !!(f.allow_hr && f.allow_hr.checked)
     });
     await refresh(); closeModal(); render(); toast('تم الحفظ ✔');
     if (r.login) showCreds(f.name.value, r.login.username, r.login.password, '');

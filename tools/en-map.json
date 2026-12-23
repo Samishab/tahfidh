@@ -1127,5 +1127,11 @@
  "يقترب موعد انتهاء اشتراكك": "Your subscription is about to end",
  "ينتهي اشتراكك غداً": "Your subscription ends tomorrow",
  "انتهى اشتراكك": "Your subscription has ended",
- "ℹ️ حدود الباقات تُطبَّق فعلياً بدءاً من {}؛ قبل ذلك لا يُمنع شيء، ولن تُحذف بياناتك في أي حال.": "ℹ️ Plan limits apply from {}; until then nothing is blocked, and your data is never deleted."
+ "ℹ️ حدود الباقات تُطبَّق فعلياً بدءاً من {}؛ قبل ذلك لا يُمنع شيء، ولن تُحذف بياناتك في أي حال.": "ℹ️ Plan limits apply from {}; until then nothing is blocked, and your data is never deleted.",
+ "تاريخ الالتحاق بالمدرسة": "School join date",
+ "تاريخ الالتحاق بالحلقة": "Halaqa join date",
+ "ما قبل التاريخ لا يُحتسب حضوراً ولا غياباً. تاريخ الحلقة الفارغ يعني أنه مثل تاريخ المدرسة.": "Days before this date count neither as attendance nor absence. An empty halaqa date means same as the school date.",
+ "🆕 {} طالب لم يكونوا قد التحقوا في هذا التاريخ — لا يُحتسبون.": "🆕 {} students had not joined yet on this date — not counted.",
+ "🆕 لم يلتحق بعد (التحاقه {})": "🆕 Not joined yet (joined {})",
+ "لا طلاب للتحضير في هذا اليوم": "No students to take attendance for on this day"
 }

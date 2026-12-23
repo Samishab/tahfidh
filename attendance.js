@@ -31,8 +31,12 @@ function offOf(sid, date) {
   const o = (ATT.off[date] || []).find(x => x.studentId === sid || (x.scope === 'all' && (!x.schoolId || +x.schoolId === +s.school_id)) || (x.scope === 'halaqa' && h && x.halaqaId === h.id));
   return o ? o.reason : null;
 }
+// تاريخ بدء احتساب الطالب: الأحدث بين التحاقه بالمدرسة والتحاقه بالحلقة
+const joinDate = s => [s.joinSchool || '', s.joinHalaqa || ''].sort()[1];
+const notJoined = (sid, date) => { const s = db.students.find(x => x.id === +sid); return !!s && date < joinDate(s); };
 // حالة الطالب في يوم: اليوم الذي سمّع فيه (حفظ/مراجعة/قراءة) يُعدّ حضوراً ولو لم يُحضَّر
 function attDay(sid, date, rows) {
+  if (notJoined(sid, date)) return 'pre';
   const rs = (rows || ATT.data[date] || []).filter(x => x.studentId === sid && x.date === date);
   if (rs.some(x => x.status !== 'absent')) return rs.every(x => x.status === 'present') ? 'present' : 'late';
   if (db.records.some(r => r.studentId === sid && r.date === date)) return 'present';
@@ -71,7 +75,7 @@ function viewAttendance() {
     if (!a.loading) { a.loading = true; attLoad(ymd(addDays(parse(a.date), -30)), a.date).then(() => { a.loading = false; a.loadedFor = a.date; attInit(); if (st.view === 'attendance') render(); }).catch(e => { a.loading = false; toast(e.message); }); }
     return `<div class="card">${empty('⏳', 'جارٍ تحميل التحضير...')}</div>`;
   }
-  const list = attStudents(a.g), rows = list.filter(s => offOf(s.id, a.date) === null).map(s => a.rows[s.id]).filter(Boolean), offN = list.length - rows.length, offWhy = [...new Set(list.map(s => offOf(s.id, a.date)).filter(x => x !== null))];
+  const list = attStudents(a.g), here0 = list.filter(s => a.date >= joinDate(s)), rows = here0.filter(s => offOf(s.id, a.date) === null).map(s => a.rows[s.id]).filter(Boolean), offN = here0.length - rows.length, preN = list.length - here0.length, offWhy = [...new Set(here0.map(s => offOf(s.id, a.date)).filter(x => x !== null))];
   const cnt = k => rows.filter(r => r.status === k).length;
   const ses = attSessions();
   return `
@@ -83,9 +87,10 @@ function viewAttendance() {
     <div class="att-sum"><span class="p">✅ حاضر <b>${cnt('present')}</b></span><span class="l">⏰ متأخر <b>${cnt('late')}</b></span><span class="a">❌ غائب <b>${cnt('absent')}</b></span>
       <button class="btn light sm auto" data-act="att-all">الكل حاضر</button><button class="btn light sm auto" data-act="off-open">🌴 إجازة</button></div>
     ${offN ? `<p class="hint" style="margin:8px 0 0;color:#8a6200">🌴 إجازة (${offN} طالب): ${esc(offWhy.join('، '))} — لا يُحتسبون في حضور هذا اليوم.</p>` : ''}
+    ${preN ? `<p class="hint" style="margin:8px 0 0">🆕 ${preN} طالب لم يكونوا قد التحقوا في هذا التاريخ — لا يُحتسبون.</p>` : ''}
     ${a.saved ? '<p class="hint" style="margin:6px 0 0">✔ يوجد تحضير محفوظ لهذا اليوم — يمكنك تعديله ثم حفظه.</p>' : ''}
   </div>
-  ${list.length ? `<div class="att-list">${list.map(s => { const r = a.rows[s.id]; if (!r) return ''; const ow = offOf(s.id, a.date); if (ow !== null) return `<div class="att-row off"><div class="att-nm"><b>${esc(s.name)}</b></div><div class="hint" style="text-align:center">🌴 ${esc(ow)}</div></div>`;
+  ${list.length ? `<div class="att-list">${list.map(s => { const r = a.rows[s.id]; if (!r) return ''; if (a.date < joinDate(s)) return `<div class="att-row off"><div class="att-nm"><b>${esc(s.name)}</b></div><div class="hint" style="text-align:center">🆕 لم يلتحق بعد (التحاقه ${fmtDMY(parse(joinDate(s)))})</div></div>`; const ow = offOf(s.id, a.date); if (ow !== null) return `<div class="att-row off"><div class="att-nm"><b>${esc(s.name)}</b></div><div class="hint" style="text-align:center">🌴 ${esc(ow)}</div></div>`;
     const c = attCfg(s.group || a.g), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status !== 'absent';
     return `<div class="att-row ${r.status}" data-sid="${s.id}">
       <div class="att-nm"><b>${esc(s.name)}</b></div>
@@ -143,11 +148,11 @@ function weekDays(ws, hasData, g) {      // الأحد–الخميس افترا
 function attPerSheet(r, a, b, mo) {
   const list = attStudents(r.g), B = ymd(b), dates = []; for (let d = a; ymd(d) <= B; d = addDays(d, 1)) dates.push(d);
   const studyOn = (s, d) => attCfg(s.group).days.includes(d.getDay()), V = (s, d) => attDay(s.id, ymd(d));
-  const hasData = d => list.some(s => { const v = V(s, d); return v !== '' && v !== 'off'; });
+  const hasData = d => list.some(s => { const v = V(s, d); return v !== '' && v !== 'off' && v !== 'pre'; });
   const cols0 = dates.filter(d => list.some(s => studyOn(s, d)) || hasData(d)), cols = cols0.length ? cols0 : [a];
   const cell = v => v === 'present' ? yn(true) : v === 'late' ? '<span class="y">⏰</span>' : v === 'absent' ? yn(false) : v === 'off' ? '<span class="y">🌴</span>' : '<span class="d">—</span>';
   const rows0 = list.map(s => {
-    const vs = cols.map(d => V(s, d)), pr = vs.filter(v => v === 'present' || v === 'late').length, study = dates.filter(d => ymd(d) <= today() && studyOn(s, d) && V(s, d) !== 'off').length;
+    const vs = cols.map(d => V(s, d)), pr = vs.filter(v => v === 'present' || v === 'late').length, study = dates.filter(d => ymd(d) <= today() && studyOn(s, d) && V(s, d) !== 'off' && V(s, d) !== 'pre').length;
     const pct = study ? Math.min(100, Math.round(pr * 100 / study)) : null;
     return { s, vs, pr, ab: Math.max(0, study - pr), pct: pct ?? -1, txt: pct === null ? '—' : '٪' + AD(pct), g: pct === null ? ['—', '#eee'] : attGrade(pct, s.group) };
   }), so = r.sort || 'name';
@@ -175,7 +180,7 @@ function attDaySheet(r) {
   return `<div class="as">${sheetHead(orgName(r.g), title, r.g)}
     <div class="as-per">${DAYN[parse(r.date).getDay()]} ${AD(parse(r.date).getDate())}/${AD(parse(r.date).getMonth() + 1)}/${AD(parse(r.date).getFullYear())}</div>
     <table class="as-t day ${list.length > 14 ? 'dense' : ''}"><thead><tr><th class="no"></th><th class="nm">اسم الطالب</th><th>الحضور</th><th>وقت الحضور</th><th>وقت الانصراف</th>${CL.map(([k, l]) => `<th>${l}</th>`).join('')}${hasScore ? '<th>الدرجة</th>' : ''}</tr></thead>
-    <tbody>${list.map((s, i) => { const x = by[s.id], dv = attDay(s.id, r.date, rs); if (!x || (x.status === 'absent' && dv === 'present')) return dv === 'present' ? `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${yn(true)}</td>${'<td>—</td>'.repeat(NC + (hasScore ? 1 : 0))}</tr>` : `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(NC + 1 + (hasScore ? 1 : 0))}</tr>`;
+    <tbody>${list.map((s, i) => { const x = by[s.id], dv = attDay(s.id, r.date, rs); if (dv === 'pre') return `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(NC + 1 + (hasScore ? 1 : 0))}</tr>`; if (!x || (x.status === 'absent' && dv === 'present')) return dv === 'present' ? `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${yn(true)}</td>${'<td>—</td>'.repeat(NC + (hasScore ? 1 : 0))}</tr>` : `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td>${'<td class="d">—</td>'.repeat(NC + 1 + (hasScore ? 1 : 0))}</tr>`;
       const ab = x.status === 'absent', f = v => ab || v === null ? '<span class="d">—</span>' : yn(v);
       return `<tr><td class="no">${i + 1}</td><td class="nm">${esc(s.name)}</td><td>${ab ? yn(false) : x.status === 'late' ? '<span class="y">⏰</span>' : yn(true)}</td><td>${ab ? '—' : tm(x.arrive)}</td><td>${ab ? '—' : tm(x.leave)}</td>${CL.map(([k]) => `<td>${f(x[k])}</td>`).join('')}${hasScore ? `<td>${x.score === null ? '—' : AD(x.score)}</td>` : ''}</tr>`; }).join('')}</tbody></table>${sheetFoot(orgName(r.g))}</div>`;
 }
@@ -205,8 +210,8 @@ Object.assign(acts, {
   'att-all': () => { Object.values(st.att.rows).forEach(r => { r.status = 'present'; }); render(); },
   'off-open': () => offModal(),
   'att-save': async () => {
-    const a = st.att, rows = Object.values(a.rows).filter(r => offOf(r.studentId, a.date) === null).map(r => ({ ...r, score: r.score === '' ? null : r.score }));
-    if (!rows.length) return toast('لا طلاب للتحضير في هذا اليوم (إجازة)');
+    const a = st.att, rows = Object.values(a.rows).filter(r => offOf(r.studentId, a.date) === null && !notJoined(r.studentId, a.date)).map(r => ({ ...r, score: r.score === '' ? null : r.score }));
+    if (!rows.length) return toast('لا طلاب للتحضير في هذا اليوم');
     await api('att_save', { date: a.date, session: a.ses, rows });
     ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses).concat(rows.map(r => ({ ...r, date: a.date, session: a.ses, leave: r.leave })));
     ATT.stu = {}; a.saved = true; a.loadedFor = null; toast('تم حفظ التحضير ✔'); render();
@@ -262,7 +267,7 @@ function attCard(s) {
   }
   const rows = ATT.stu[k], all = new Set(rows.map(x => x.date)); db.records.filter(r => r.studentId === s.id && r.date >= from).forEach(r => all.add(r.date));
   if (!rows.length) return '';
-  const ds0 = [...all].sort(), V = Object.fromEntries(ds0.map(d => [d, attDay(s.id, d, rows)])), ds = ds0.filter(d => V[d] !== 'off'), cnt = v => ds.filter(d => V[d] === v).length;
+  const ds0 = [...all].sort(), V = Object.fromEntries(ds0.map(d => [d, attDay(s.id, d, rows)])), ds = ds0.filter(d => V[d] !== 'off' && V[d] !== 'pre'), cnt = v => ds.filter(d => V[d] === v).length;
   const pr = cnt('present') + cnt('late'), lt = cnt('late'), ab = cnt('absent');
   const pct = ds.length ? Math.round(pr * 100 / ds.length) : 0, g = attGrade(pct, s.group);
   const dot = d => { const a = V[d] === 'absent', l = V[d] === 'late'; return `<i class="adot ${a ? 'a' : l ? 'l' : 'p'}" title="${d}">${a ? '✕' : l ? '⏰' : '✓'}</i>`; };
