@@ -62,7 +62,7 @@ const orgName = g => {
 };
 
 /* ---------- شاشة التحضير ---------- */
-function attBlank(s) { const c = attCfg(s.group || (st.att && st.att.g)); return { studentId: s.id, status: 'present', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
+function attBlank(s) { const c = attCfg(s.group || (st.att && st.att.g)); return { studentId: s.id, status: db.records.some(r => r.studentId === s.id && r.date === st.att.date) ? 'present' : '', arrive: c.arrive || '', leave: c.leave || '', lesson: 1, review: 1, disc: 1, score: '', note: '' }; }
 function attInit() {
   const a = st.att = st.att || {}; a.date = a.date || today(); a.ses = a.ses ?? ''; if (a.g === undefined) { const v = lsGet('tahfidh_att_g', null); a.g = v !== null && (v === '' || v === NOG || attGroups().includes(v)) ? v : (HQ.list.length === 1 ? HQ.list[0].name : ''); }
   const ex = Object.fromEntries(attRows(a.date, a.ses).map(x => [x.studentId, x]));
@@ -84,18 +84,18 @@ function viewAttendance() {
       <div><label class="f">الحصة <span class="hint">(اختياري)</span></label><input data-att="ses" list="attses" maxlength="40" value="${esc(a.ses)}" placeholder="مثال: العصر"><datalist id="attses">${ses.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
       </div>
     ${attGroups().length ? `<div class="gchips">${[['', 'الكل', db.students.length], ...attGroups().map(g => [g, g, attStudents(g).length]), ...(attStudents(NOG).length && attGroups().length ? [[NOG, 'الطلاب الأفراد', attStudents(NOG).length]] : [])].map(([k, l, n]) => `<button type="button" class="${a.g === k ? 'on' : ''}" data-act="att-g" data-id="${esc(k)}">${esc(l)} <small>${n}</small></button>`).join('')}</div>` : ''}
-    <div class="att-sum"><span class="p">✅ حاضر <b>${cnt('present')}</b></span><span class="l">⏰ متأخر <b>${cnt('late')}</b></span><span class="a">❌ غائب <b>${cnt('absent')}</b></span>
+    <div class="att-sum"><span class="p">✅ حاضر <b>${cnt('present')}</b></span><span class="l">⏰ متأخر <b>${cnt('late')}</b></span><span class="a">❌ غائب <b>${cnt('absent')}</b></span>${cnt('') ? `<span class="a">❔ لم يُحدَّد <b>${cnt('')}</b></span>` : ''}
       <button class="btn light sm auto" data-act="att-all">الكل حاضر</button><button class="btn light sm auto" data-act="off-open">🌴 إجازة</button></div>
     ${offN ? `<p class="hint" style="margin:8px 0 0;color:#8a6200">🌴 إجازة (${offN} طالب): ${esc(offWhy.join('، '))} — لا يُحتسبون في حضور هذا اليوم.</p>` : ''}
     ${preN ? `<p class="hint" style="margin:8px 0 0">🆕 ${preN} طالب لم يكونوا قد التحقوا في هذا التاريخ — لا يُحتسبون.</p>` : ''}
     ${a.saved ? '<p class="hint" style="margin:6px 0 0">✔ يوجد تحضير محفوظ لهذا اليوم — يمكنك تعديله ثم حفظه.</p>' : ''}
   </div>
   ${list.length ? `<div class="att-list">${list.map(s => { const r = a.rows[s.id]; if (!r) return ''; if (a.date < joinDate(s)) return `<div class="att-row off"><div class="att-nm"><b>${esc(s.name)}</b></div><div class="hint" style="text-align:center">🆕 لم يلتحق بعد (التحاقه ${fmtDMY(parse(joinDate(s)))})</div></div>`; const ow = offOf(s.id, a.date); if (ow !== null) return `<div class="att-row off"><div class="att-nm"><b>${esc(s.name)}</b></div><div class="hint" style="text-align:center">🌴 ${esc(ow)}</div></div>`;
-    const c = attCfg(s.group || a.g), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status !== 'absent';
-    return `<div class="att-row ${r.status}" data-sid="${s.id}">
+    const c = attCfg(s.group || a.g), cl = [['lesson', 'الدرس'], ['review', 'المراجعة'], ['disc', 'الانضباط']].filter(x => c.cols.includes(x[0])), here = r.status === 'present' || r.status === 'late';
+    return `<div class="att-row ${r.status || 'none'}" data-sid="${s.id}">
       <div class="att-nm"><b>${esc(s.name)}</b></div>
       <div class="att-g" style="grid-template-columns:repeat(${here ? 1 + cl.length : 1},1fr)">
-        <select class="att-sel ${r.status}" data-ast="1" data-sid="${s.id}"><option value="present" ${r.status === 'present' ? 'selected' : ''}>✅ حاضر</option><option value="late" ${r.status === 'late' ? 'selected' : ''}>⏰ متأخر</option><option value="absent" ${r.status === 'absent' ? 'selected' : ''}>❌ غائب</option></select>
+        <select class="att-sel ${r.status}" data-ast="1" data-sid="${s.id}">${r.status ? '' : '<option value="" selected disabled>— حدد الحالة —</option>'}<option value="present" ${r.status === 'present' ? 'selected' : ''}>✅ حاضر</option><option value="late" ${r.status === 'late' ? 'selected' : ''}>⏰ متأخر</option><option value="absent" ${r.status === 'absent' ? 'selected' : ''}>❌ غائب</option></select>
         ${here ? cl.map(([f, l]) => `<button type="button" class="ac ${r[f] ? 'on' : ''}" data-act="att-chk" data-id="${s.id}" data-f="${f}">${r[f] ? '✔' : '○'} ${l}</button>`).join('') : ''}</div>
       ${here ? `<div class="att-tm"><label>وصل <input type="time" data-ar="arrive" data-sid="${s.id}" value="${r.arrive || ''}"></label><label>انصرف <input type="time" data-ar="leave" data-sid="${s.id}" value="${r.leave || ''}"></label></div>` : ''}
       <input class="att-note" data-ar="note" data-sid="${s.id}" maxlength="200" value="${esc(r.note)}" placeholder="ملاحظة (اختياري)">
@@ -212,6 +212,8 @@ Object.assign(acts, {
   'att-save': async () => {
     const a = st.att, rows = Object.values(a.rows).filter(r => offOf(r.studentId, a.date) === null && !notJoined(r.studentId, a.date)).map(r => ({ ...r, score: r.score === '' ? null : r.score }));
     if (!rows.length) return toast('لا طلاب للتحضير في هذا اليوم');
+    const miss = rows.filter(r => !r.status);
+    if (miss.length) { toast(`لم تُحدَّد حالة ${miss.length} طالب — حدد حالة كل طالب قبل الحفظ`); const el = document.querySelector(`.att-row[data-sid="${miss[0].studentId}"]`); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     await api('att_save', { date: a.date, session: a.ses, rows });
     ATT.data[a.date] = (ATT.data[a.date] || []).filter(x => x.session !== a.ses).concat(rows.map(r => ({ ...r, date: a.date, session: a.ses, leave: r.leave })));
     ATT.stu = {}; a.saved = true; a.loadedFor = null; toast('تم حفظ التحضير ✔'); render();

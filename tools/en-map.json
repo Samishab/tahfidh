@@ -1134,5 +1134,8 @@
  "🆕 {} طالب لم يكونوا قد التحقوا في هذا التاريخ — لا يُحتسبون.": "🆕 {} students had not joined yet on this date — not counted.",
  "🆕 لم يلتحق بعد (التحاقه {})": "🆕 Not joined yet (joined {})",
  "لا طلاب للتحضير في هذا اليوم": "No students to take attendance for on this day",
- "— لا يوجد تسجيل أو قبل الالتحاق": "— No record, or before joining"
+ "— لا يوجد تسجيل أو قبل الالتحاق": "— No record, or before joining",
+ "— حدد الحالة —": "— Set status —",
+ "❔ لم يُحدَّد": "❔ Not set",
+ "لم تُحدَّد حالة {} طالب — حدد حالة كل طالب قبل الحفظ": "{} students have no status — set every student before saving"
 }
